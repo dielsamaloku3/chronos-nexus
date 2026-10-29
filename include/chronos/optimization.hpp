@@ -71,6 +71,7 @@ struct ResourceAllocationResult {
     double totalCost{};
     std::vector<ResourceShipment> shipments;
     FlowResult flowStats;
+    std::uint64_t candidateRoutesEvaluated{};
 };
 
 struct ResourceForecast {
