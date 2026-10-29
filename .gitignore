@@ -2,6 +2,7 @@
 /.vs/
 /.idea/
 /CMakeUserPresets.json
+/work/
 *.exe
 *.obj
 *.pdb
