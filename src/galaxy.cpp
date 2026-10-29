@@ -93,8 +93,11 @@ std::vector<Id> Galaxy::planetIds() const {
 }
 
 RouteSearchResult Galaxy::shortestRoute(
-    Id source, Id destination, const RouteWeights& weights) const {
+    Id source, Id destination, const RouteWeights& weights,
+    const std::unordered_map<Id, double>* remainingCapacity,
+    double requiredCapacity) const {
     RouteSearchResult result;
+    if (!std::isfinite(requiredCapacity) || requiredCapacity < 0.0) return result;
     const double weightValues[] = {weights.distance, weights.fuel, weights.time,
                                    weights.risk, weights.unreliability};
     for (const double weight : weightValues) {
@@ -128,6 +131,13 @@ RouteSearchResult Galaxy::shortestRoute(
         for (const Id routeId : outgoingRoutes(current)) {
             const Route& route = routes_.at(routeId);
             if (!route.available) continue;
+            double routeCapacity = route.capacity;
+            if (remainingCapacity) {
+                const auto capacity = remainingCapacity->find(route.id);
+                if (capacity != remainingCapacity->end()) routeCapacity = capacity->second;
+            }
+            if (!std::isfinite(routeCapacity) ||
+                routeCapacity + 1e-10 < requiredCapacity) continue;
             const double weight = edgeCost(route, weights);
             if (!std::isfinite(weight) || weight < 0.0) continue;
             const double candidate = cost + weight;

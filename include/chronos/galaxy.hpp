@@ -29,9 +29,12 @@ public:
     [[nodiscard]] std::size_t routeCount() const noexcept { return routes_.size(); }
 
     // Dijkstra over a mission-specific weighted sum of route attributes.
-    // Returns no plan when endpoints are unknown or disconnected.
+    // Optional residual capacities let schedulers skip routes that cannot fit
+    // a cargo load. Returns no plan when endpoints are unknown/disconnected.
     [[nodiscard]] RouteSearchResult shortestRoute(
-        Id source, Id destination, const RouteWeights& weights) const;
+        Id source, Id destination, const RouteWeights& weights,
+        const std::unordered_map<Id, double>* remainingCapacity = nullptr,
+        double requiredCapacity = 0.0) const;
 
 private:
     std::unordered_map<Id, Planet> planets_;
