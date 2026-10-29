@@ -1,39 +1,186 @@
-#include "chronos/galaxy.hpp"
+#include "chronos/breadth_first.hpp"
+#include "chronos/depth_first.hpp"
+#include "chronos/development_planner.hpp"
+#include "chronos/event_replanning.hpp"
+#include "chronos/infrastructure_network.hpp"
+#include "chronos/mission_scheduler.hpp"
+#include "chronos/resource_dispatch.hpp"
 
+#include <iomanip>
 #include <iostream>
+#include <unordered_set>
+#include <utility>
+
+namespace {
+
+chronos::Planet makePlanet(chronos::Id id, std::string name,
+                           double importance) {
+    chronos::Planet planet;
+    planet.id = id;
+    planet.name = std::move(name);
+    planet.strategicImportance = importance;
+    return planet;
+}
+
+chronos::Route makeRoute(chronos::Id id, chronos::Id from, chronos::Id to,
+                         double distance, double hours, double fuel,
+                         double risk, double capacity, double reliability) {
+    chronos::Route route;
+    route.id = id;
+    route.from = from;
+    route.to = to;
+    route.distance = distance;
+    route.travelHours = hours;
+    route.fuelCost = fuel;
+    route.risk = risk;
+    route.capacity = capacity;
+    route.reliability = reliability;
+    return route;
+}
+
+} // namespace
 
 int main() {
-    chronos::Galaxy galaxy;
-    chronos::Planet earth;
-    earth.id = 1;
-    earth.name = "Aurelia";
-    chronos::Planet colony;
-    colony.id = 2;
-    colony.name = "New Horizon";
-    galaxy.addPlanet(std::move(earth));
-    galaxy.addPlanet(std::move(colony));
+    using namespace chronos;
 
-    chronos::Route route;
-    route.id = 101;
-    route.from = 1;
-    route.to = 2;
-    route.distance = 15.0;
-    route.travelHours = 10.0;
-    route.fuelCost = 25.0;
-    route.risk = 0.10;
-    route.capacity = 500.0;
-    route.reliability = 0.97;
-    galaxy.addRoute(std::move(route));
+    Galaxy galaxy;
+    Planet aurelia = makePlanet(1, "Aurelia", 9.0);
+    aurelia.resources[ResourceType::Food] = {1000, 2000, 150, 50};
+    galaxy.addPlanet(std::move(aurelia));
+    galaxy.addPlanet(makePlanet(2, "Borealis", 6.0));
+    galaxy.addPlanet(makePlanet(3, "Cinder", 5.0));
+    Planet haven = makePlanet(4, "Haven", 10.0);
+    haven.resources[ResourceType::Food] = {100, 600, 0, 100};
+    galaxy.addPlanet(std::move(haven));
 
-    const auto result = galaxy.shortestRoute(
-        1, 2, chronos::RouteWeights{.distance = 0.0, .fuel = 0.0,
-                                    .time = 1.0, .risk = 0.0,
-                                    .unreliability = 0.0});
-    if (!result.plan) {
-        std::cout << "No available route.\n";
-        return 0;
+    Route links[] = {
+        makeRoute(101, 1, 2, 4, 5, 5, 0.04, 300, 0.98),
+        makeRoute(102, 2, 1, 4, 5, 5, 0.04, 300, 0.98),
+        makeRoute(103, 2, 3, 3, 4, 3, 0.03, 200, 0.97),
+        makeRoute(104, 3, 2, 3, 4, 3, 0.03, 200, 0.97),
+        makeRoute(105, 3, 4, 4, 5, 4, 0.02, 200, 0.98),
+        makeRoute(106, 4, 3, 4, 5, 4, 0.02, 200, 0.98),
+        makeRoute(107, 1, 3, 10, 8, 9, 0.08, 150, 0.92),
+        makeRoute(108, 3, 1, 10, 8, 9, 0.08, 150, 0.92),
+        makeRoute(109, 2, 4, 9, 9, 8, 0.06, 180, 0.94),
+        makeRoute(110, 4, 2, 9, 9, 8, 0.06, 180, 0.94),
+        makeRoute(111, 1, 4, 13, 11, 12, 0.10, 100, 0.90),
+        makeRoute(112, 4, 1, 13, 11, 12, 0.10, 100, 0.90)
+    };
+    for (const Route& route : links) galaxy.addRoute(route);
+
+    const auto breadthFirst = breadthFirstTraversal(galaxy, 1);
+    const auto depthFirst = depthFirstTraversal(galaxy, 1);
+    const RouteWeights routeWeights{
+        .distance = 0.2, .fuel = 1.0, .time = 0.5,
+        .risk = 2.0, .unreliability = 2.0};
+    const auto shortest = galaxy.shortestRoute(1, 4, routeWeights);
+    const auto backbone = planInfrastructureBackbone(galaxy);
+
+    std::cout << "Chronos Nexus - course algorithm demonstration\n";
+    std::cout << "BFS reachable planets: " << breadthFirst.visitOrder.size() << '\n';
+    std::cout << "DFS explored planets: " << depthFirst.visitOrder.size() << '\n';
+    if (shortest.plan) {
+        std::cout << "Dijkstra 1 -> 4: " << shortest.plan->travelHours
+                  << " hours, " << shortest.plan->fuel << " fuel\n";
     }
-    std::cout << "Chronos Nexus foundation\n"
-              << "Route time: " << result.plan->travelHours << " hours\n"
-              << "Nodes explored: " << result.nodesExplored << '\n';
+    std::cout << "Kruskal backbone: " << backbone.selectedRouteIds.size()
+              << " routes, total distance " << backbone.totalDistance
+              << (backbone.connectsEveryPlanet ? " (connected)\n" : " (disconnected)\n");
+
+    const auto forecast = forecastResources(galaxy, 5.0);
+    for (const ResourceForecast& item : forecast) {
+        if (item.resource == ResourceType::Food) {
+            std::cout << "Food forecast at planet " << item.planet << ": "
+                      << item.projectedStock << " units after 5 days; waste risk "
+                      << item.predictedWaste << '\n';
+        }
+    }
+
+    const auto resourceInput = makeForecastAllocation(
+        galaxy, ResourceType::Food, 5.0, 1000.0,
+        RouteWeights{.distance = 0.2, .fuel = 0.5, .time = 0.2,
+                     .risk = 2.0, .unreliability = 2.0});
+    const auto resources = allocateResourceGreedy(galaxy, resourceInput);
+    std::cout << "Food allocation: delivered " << resources.delivered
+              << ", shortage " << resources.shortage
+              << ", route shipments " << resources.shipments.size() << '\n';
+
+    const std::vector<FacilityOption> facilities = {
+        {201, 2, "Farm", 40, 5, 12, 1, 2, 5},
+        {202, 4, "Hospital", 30, 4, 2, 8, 4, 9},
+        {203, 1, "Energy Plant", 55, 8, 7, 1, 12, 6},
+        {204, 3, "Defense Grid", 45, 6, 1, 0, 3, 10}
+    };
+    const auto development = planDevelopment(facilities, 100);
+    std::cout << "Facilities chosen: " << development.selection.facilityIds.size()
+              << ", budget used " << development.selection.totalCost
+              << ", estimated value " << development.selection.totalValue << '\n';
+
+    std::vector<Spacecraft> ships = {
+        {501, 1, 100, 120, 100, 1.0, 0.0, 0.96, 2.0},
+        {502, 2, 200, 100, 90, 1.0, 0.0, 0.94, 1.5}
+    };
+    std::vector<Mission> missions = {
+        {7001, 1, 4, ResourceType::Medicine, 25, 30, 10, 9, 0.85},
+        {7002, 2, 3, ResourceType::ConstructionMaterials, 80, 30, 6, 5, 0.80}
+    };
+    const MissionRouteProfiles routeProfiles;
+    const auto schedule = scheduleMissionsGreedy(
+        galaxy, ships, missions, 0.0, routeProfiles);
+    std::cout << "Mission schedule: " << schedule.assignments.size()
+              << " assigned, " << schedule.unscheduledMissionIds.size()
+              << " unscheduled; candidates "
+              << schedule.candidateAssignmentsChecked << '\n';
+
+    RouteDecisionIndex decisionIndex;
+    for (const ScheduledMission& assignment : schedule.assignments)
+        decisionIndex.registerPlan(galaxy, assignment);
+    if (!schedule.assignments.empty() && !schedule.assignments.front().routeIds.empty()) {
+        const Id changedRoute = schedule.assignments.front().routeIds.back();
+        const auto event = applyRouteEvent(
+            galaxy, decisionIndex, {RouteEventType::BlockRoute, changedRoute, 0.0});
+        std::cout << "Route event handled: " << std::boolalpha << event.applied
+                  << "; missions needing re-plan: "
+                  << event.missionsToReplan.size() << '\n';
+
+        std::unordered_set<Id> affected(event.missionsToReplan.begin(),
+                                        event.missionsToReplan.end());
+        std::unordered_set<Id> shipsReservedByUnaffectedPlans;
+        for (const ScheduledMission& assignment : schedule.assignments) {
+            if (!affected.contains(assignment.missionId))
+                shipsReservedByUnaffectedPlans.insert(assignment.spacecraftId);
+        }
+        std::vector<Mission> affectedMissions;
+        for (const Mission& mission : missions) {
+            if (affected.contains(mission.id)) {
+                affectedMissions.push_back(mission);
+                decisionIndex.removePlan(mission.id);
+            }
+        }
+        std::vector<Spacecraft> availableShips;
+        for (const Spacecraft& ship : ships) {
+            if (!shipsReservedByUnaffectedPlans.contains(ship.id))
+                availableShips.push_back(ship);
+        }
+        const auto replanned = scheduleMissionsGreedy(
+            galaxy, availableShips, affectedMissions, 0.0, routeProfiles);
+        for (const ScheduledMission& assignment : replanned.assignments)
+            decisionIndex.registerPlan(galaxy, assignment);
+        std::cout << "Affected missions replanned: "
+                  << replanned.assignments.size() << ", still unscheduled: "
+                  << replanned.unscheduledMissionIds.size() << '\n';
+    }
+
+    Metrics metrics;
+    metrics.graphNodesExplored = shortest.nodesExplored +
+                                 schedule.routeNodesExplored;
+    metrics.candidatesEvaluated = schedule.candidateAssignmentsChecked +
+                                  resources.candidateRoutesEvaluated;
+    metrics.statesExplored = breadthFirst.visitOrder.size() +
+                             depthFirst.visitOrder.size();
+    std::cout << "Counters: graph nodes " << metrics.graphNodesExplored
+              << ", candidates " << metrics.candidatesEvaluated
+              << ", traversal visits " << metrics.statesExplored << '\n';
+    std::cout << "Note: greedy scheduling/allocation are heuristics, not proofs of a global optimum.\n";
 }

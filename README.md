@@ -1,48 +1,72 @@
 # Chronos Nexus
 
-Project for **Dizajni dhe Analiza e Algoritmeve**.
+Project for **Dizajni dhe Analiza e Algoritmeve**. The program models a small interstellar logistics network and demonstrates algorithms covered in the course material.
 
-Chronos Nexus models decisions for a changing interstellar civilization. The system is decomposed into algorithmic components so that each difficult subproblem can use a suitable method and can be evaluated independently.
+## Course-aligned algorithm plan
 
-## Scope and requirement map
+The main runnable demonstration uses algorithms that directly serve the galaxy requirements:
 
-| Requirement area | Planned implementation | Evidence in report |
-|---|---|---|
-| Dynamic weighted galaxy and entity models | C++20 graph plus typed planet, resource, spacecraft, mission, facility, route, and event models | Data structure definitions and update complexity |
-| Mission-specific multi-objective route planning | Dijkstra baseline using a configurable weighted sum; A* and Pareto-label search are planned extensions for heuristic and non-dominated alternatives | Cost formulation, correctness conditions, and route experiments |
-| Resource distribution | Student implementation of minimum-cost flow with shortage penalties and capacity constraints | Flow model, complexity, delivered/shortage measurements |
-| Mission/spacecraft schedule | Student-designed urgency-aware hybrid: greedy construction, constraint repair, then bounded local search | Pseudocode, assumptions, failure cases, comparison against greedy baseline |
-| Facility construction | 0/1 knapsack dynamic programming under construction budget | Recurrence, correctness argument, complexity |
-| Prediction and uncertainty | Resource depletion forecast; reliability-aware route costs and deadline slack | Forecast examples and uncertainty assumptions |
-| Dynamic events and incremental replanning | Versioned graph objects, dependency tracking for decisions, invalidate/replan affected missions | Event scenarios and replanning time |
-| Search-space reduction and meta-optimization | Bounds, dominance/pruning, bounded local search; select exact/heuristic mode from size, urgency, and budget | Ablations and search-space reduction |
-| Performance and scaling | Deterministic dataset generator and benchmark runner for the supplied size tiers | Tables/graphs with runtime, memory, quality, and counters |
-| Deliverables | Modular C++ source, CMake build, usage documentation, tests, and this technical report | Build/run instructions and reproducible results |
+- **BFS:** finds planets reachable in the fewest route hops and checks the reachable region.
+- **DFS:** explores the directed network and helps identify locations cut off from a starting colony.
+- **Dijkstra:** chooses an operational route using configurable distance, fuel, time, risk, and reliability weights.
+- **Kruskal:** proposes a low-distance infrastructure backbone. For this construction estimate only, candidate routes are treated as undirected; spacecraft travel still follows directed routes.
+- **Insertion sort and merge sort:** order urgent missions by deadline, with priority as a tie-breaker. The scheduler uses insertion sort for up to 32 missions and merge sort for larger queues. This threshold is a configurable starting assumption, not a measured optimum.
+- **Greedy mission scheduling:** handles missions in earliest-deadline order and picks a feasible spacecraft with the lowest weighted travel and operating cost.
+- **Greedy resource dispatch:** serves higher-strategic-importance shortages first, then chooses the cheapest available donor route that still has capacity.
+- **Dynamic programming / 0/1 knapsack:** chooses infrastructure by estimated impact under a construction budget.
+- **Incremental event handling:** route plans remember route versions; a route event returns only the missions whose plans used that route.
 
-## Algorithm plan
+The course materials also include string matching, numerical algorithms, and parallel algorithms. They are not part of the main system because the current civilization-planning requirements do not need them. A separate minimum-cost-flow prototype remains in `optimization.cpp`, but the runnable demonstration uses the course-aligned greedy resource dispatcher instead.
 
-1. **Route planning:** Dijkstra is the exact baseline for nonnegative weighted-sum costs. Mission profiles choose weights for distance, fuel, time, risk, and unreliability. Later, A* uses geographic distance as an admissible lower bound when its assumptions hold. A weighted sum returns one trade-off; it does not enumerate every Pareto-optimal route.
-2. **Resource allocation:** the current implementation builds a per-resource minimum-cost flow network from forecast surplus, active route capacities/costs, and forecast demand. A direct shortage edge with penalty keeps the model feasible. Flow handles expose shipment quantities per route. The current solver uses successive shortest augmenting paths with SPFA over the residual graph.
-3. **Mission scheduling (student-designed):** score missions by urgency, shortage impact, importance, and deadline slack; greedily assign a feasible spacecraft and route; repair violations; then use bounded local moves (swap, reassign, defer) to improve total score. A deterministic budget limits candidate evaluations.
-4. **Infrastructure:** 0/1 knapsack dynamic programming chooses facilities under budget, using a documented value estimate for resource, population, energy, and strategic effects.
-5. **Prediction:** the current forecast estimates stock after a planning horizon and reports days until shortage and predicted storage overflow. Allocation reserves another horizon of expected consumption before marking stock as surplus. **Dynamic replanning:** every decision will record the route/resource/spacecraft versions it depends on. An event will mark affected decisions stale; only those decisions and their dependent reservations are reconsidered.
-6. **Meta-optimization:** choose exact or bounded methods using input size, urgency, uncertainty, and remaining compute budget. The policy and thresholds will be measured and documented.
+## Data structures
 
-## Objective model (initial proposal)
+- A directed **adjacency list** stores outgoing routes from each planet.
+- Hash maps index planets and routes by ID.
+- A queue supports BFS; a vector used as a stack supports DFS without risking deep recursive calls.
+- A priority queue supports Dijkstra's next-lowest-cost selection.
+- Vectors hold missions, facilities, and route candidates.
+- A disjoint-set structure prevents cycles while Kruskal builds the infrastructure backbone.
+- Route-to-mission reverse indexes support targeted invalidation after events.
 
-The implementation will normalize score terms to comparable ranges before applying weights:
+## Objective and assumptions
 
-`Quality = ws*survival + wr*resource_security + we*economic_growth + wt*science + wx*expansion + wm*mission_success`
+Route cost is a mission profile's weighted sum:
 
-`Penalty = pc*transport_cost + pw*waste + pf*mission_failures + pr*risk + pe*energy + pk*compute_cost`
+`routeCost = wD*distance + wF*fuel + wT*time + wR*risk + wU*(1-reliability)`
 
-`CivilizationScore = Quality - Penalty`
+All weights and edge costs must be nonnegative for Dijkstra. Medical missions use a time- and reliability-heavy profile; other cargo uses a balanced profile.
 
-Weights and normalization must be stated explicitly in the final report and included in configuration, rather than hidden in algorithm code.
+The scheduler uses earliest deadline first, then higher priority for ties. It checks spacecraft capacity, fuel, availability, route capacity, deadline, and combined route/spacecraft reliability. It is a heuristic and can miss a globally better schedule. Route capacity is treated as a shared planning-window budget, which is a simplifying assumption.
+
+Resource forecasts use:
+
+`projectedStock = currentStock + (dailyProduction - dailyConsumption) * horizonDays`
+
+The allocator keeps an additional horizon of expected consumption in reserve. It records shortages with a penalty. Greedy allocation is practical but does not guarantee globally minimum total cost.
+
+Facility value is the weighted sum of resource, population, energy, and strategic impacts. The exact weights must be justified in the final report.
+
+## Complexity analysis
+
+Let `V` be planets, `E` routes, `M` missions, `S` spacecraft, `F` facilities, and `B` the integer construction budget.
+
+| Algorithm | Time | Extra space | Notes |
+|---|---:|---:|---|
+| BFS / DFS | `O(V + E)` | `O(V)` | Traverses currently available directed routes |
+| Dijkstra | `O((V + E) log V)` typical with a binary heap | `O(V + E)` | Uses nonnegative weighted route cost |
+| Kruskal | `O(E log E)` | `O(V + E)` | Sorting dominates; gives a backbone only if the undirected candidate graph is connected |
+| Insertion sort | Best `O(M)`, worst `O(M^2)` | `O(1)` | Stable; used on small urgent queues |
+| Merge sort | `O(M log M)` | `O(M)` | Stable; used on larger queues |
+| Greedy mission schedule | `O(M*S*(V + E) log V)` typical | `O(V + E + M)` | Two route searches per mission/ship candidate; heuristic quality is not guaranteed |
+| Greedy resource dispatch | Data-dependent; repeated donor-to-demand Dijkstra searches | `O(V + E + D + S)` | `D` demands and `S` supply entries; candidate-route counter reports actual checks |
+| Facility knapsack DP | `O(F*B)` | `O(F*B)` | Exact for the 0/1 model and integer budget |
+| Event invalidation | `O(k)` average | `O(M + E)` | `k` planned missions use the changed route |
+
+The table gives theoretical bounds, not benchmark measurements. Runtime, memory, and quality results will be added only after running repeatable experiments.
 
 ## Build and run
 
-Requires a C++20 compiler and CMake 3.20 or newer.
+Requires C++20 and CMake 3.20 or newer.
 
 ```powershell
 cmake -S . -B build
@@ -50,23 +74,22 @@ cmake --build build --config Release
 .\build\Release\chronos_nexus.exe
 ```
 
-On single-configuration generators, the executable may be under `build/` instead of `build/Release/`.
+The executable demonstrates graph traversal, route selection, resource forecasts and dispatch, facility selection, mission scheduling, route-event invalidation, and search counters on a small sample galaxy.
 
-## Current implementation status
+## Current limitations
 
-Implemented so far: core entity models; directed adjacency lists; route validation, updates, and version tracking; mission-weighted Dijkstra; min-cost flow with tracked route shipment quantities; forecast-based resource allocation with shortage penalties; depletion/waste forecasts; and 0/1 facility knapsack DP. Still to implement: A*/Pareto alternatives, hybrid mission scheduler, event simulator and dependency-aware replanning, uncertainty experiments, data generator, benchmark runner, tests, and measured results. No experimental results are claimed yet.
+- The sample galaxy is small; no large or extreme dataset results are claimed yet.
+- The mission and resource allocators are heuristics, not global optimizers.
+- Operational resource deliveries and mission cargo currently reserve route capacity in separate planning calls.
+- The scoring weights need calibration and justification.
+- Event handling currently demonstrates route block/restore/risk changes; other event types remain to be added.
+- Peak memory and full civilization score are not yet measured by the demo.
 
-## Final report checklist
+## Project requirements still to complete
 
-- [ ] Formal problem, assumptions, input/output, and mathematical objective
-- [ ] Data structures and update costs
-- [ ] At least three meaningful algorithmic techniques, including a student-designed/modified one
-- [ ] Pseudocode, correctness arguments, and best/average/worst time and space complexity
-- [ ] NP-hard components and justification of heuristics/approximations
-- [ ] Pruning, bounds, dominance, and measured search-space reduction
-- [ ] Increasing dataset sizes, algorithm comparisons, and reproducible methodology
-- [ ] Dynamic events, invalidation, replanning cost, uncertainty, and prediction
-- [ ] Quality, runtime, memory, worst-case behavior, limitations, and conclusions
-- [ ] Build/run instructions and test cases
-
-
+- Dataset generator and experiments at increasing sizes.
+- Full event suite, prediction-driven mission trigger, and end-to-end replanning.
+- Correctness arguments and detailed best/average/worst-case analysis for each component.
+- Experimental comparison of insertion sort vs merge sort and greedy choices on repeatable datasets.
+- Full score model, operational statistics, charts/tables, and final conclusions.
+- Input/output files, user instructions, and test cases.
