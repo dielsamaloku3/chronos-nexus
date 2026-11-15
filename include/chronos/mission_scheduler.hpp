@@ -20,6 +20,8 @@ struct ScheduledMission {
     std::vector<Id> routeIds;
     double routeCost{};
     double achievedReliability{};
+    std::vector<Id> cargoRouteIds;
+    double cargoAmount{};
 };
 
 struct MissionSchedule {
@@ -66,7 +68,8 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
 [[nodiscard]] inline MissionSchedule scheduleMissionsGreedy(
     const Galaxy& galaxy, std::vector<Spacecraft> spacecraft,
     std::vector<Mission> missions, TimePoint now,
-    const MissionRouteProfiles& profiles = {}) {
+    const MissionRouteProfiles& profiles = {},
+    const std::vector<ScheduledMission>& retained = {}) {
     MissionSchedule result;
     if (!std::isfinite(now))
         throw std::invalid_argument("Current time must be finite");
@@ -98,6 +101,14 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         }
     }
 
+    for (const auto& assignment : retained) {
+        for (const Id routeId : assignment.cargoRouteIds) {
+            const auto route = remainingRouteCapacity.find(routeId);
+            if (route != remainingRouteCapacity.end())
+                route->second -= assignment.cargoAmount;
+        }
+    }
+
     for (const Mission& mission : missions) {
         std::size_t chosenShip = spacecraft.size();
         RoutePlan chosenApproach;
@@ -123,8 +134,7 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
             const RouteWeights& weights = mission.cargoType == ResourceType::Medicine
                 ? profiles.emergencyMedical : profiles.standard;
             const auto approachResult = galaxy.shortestRoute(
-                ship.location, mission.origin, weights,
-                &remainingRouteCapacity, mission.cargoAmount);
+                ship.location, mission.origin, weights);
             result.routeNodesExplored += approachResult.nodesExplored;
             if (!approachResult.plan) continue;
             const auto deliveryResult = galaxy.shortestRoute(
@@ -136,8 +146,6 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
             const RoutePlan& approach = *approachResult.plan;
             const RoutePlan& delivery = *deliveryResult.plan;
             if (!detail::routeHasCapacity(galaxy, remainingRouteCapacity,
-                                          approach, mission.cargoAmount) ||
-                !detail::routeHasCapacity(galaxy, remainingRouteCapacity,
                                           delivery, mission.cargoAmount)) continue;
 
             const double fuelNeeded = approach.fuel + delivery.fuel;
@@ -177,8 +185,8 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         assignment.achievedReliability = chosenReliability;
         detail::appendRouteIds(assignment.routeIds, chosenApproach);
         detail::appendRouteIds(assignment.routeIds, chosenDelivery);
-        detail::reserveRouteCapacity(remainingRouteCapacity, chosenApproach,
-                                     mission.cargoAmount);
+        assignment.cargoRouteIds = chosenDelivery.routeIds;
+        assignment.cargoAmount = mission.cargoAmount;
         detail::reserveRouteCapacity(remainingRouteCapacity, chosenDelivery,
                                      mission.cargoAmount);
         ship.location = mission.destination;

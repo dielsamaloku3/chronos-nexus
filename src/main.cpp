@@ -4,7 +4,7 @@
 #include "chronos/event_replanning.hpp"
 #include "chronos/infrastructure_network.hpp"
 #include "chronos/mission_scheduler.hpp"
-#include "chronos/resource_dispatch.hpp"
+#include "chronos/shortage_missions.hpp"
 
 #include <iomanip>
 #include <iostream>
@@ -50,7 +50,7 @@ int main() {
     galaxy.addPlanet(makePlanet(2, "Borealis", 6.0));
     galaxy.addPlanet(makePlanet(3, "Cinder", 5.0));
     Planet haven = makePlanet(4, "Haven", 10.0);
-    haven.resources[ResourceType::Food] = {100, 600, 0, 100};
+    haven.resources[ResourceType::Food] = {25, 600, 0, 25};
     galaxy.addPlanet(std::move(haven));
 
     Route links[] = {
@@ -97,15 +97,6 @@ int main() {
         }
     }
 
-    const auto resourceInput = makeForecastAllocation(
-        galaxy, ResourceType::Food, 5.0, 1000.0,
-        RouteWeights{.distance = 0.2, .fuel = 0.5, .time = 0.2,
-                     .risk = 2.0, .unreliability = 2.0});
-    const auto resources = allocateResourceGreedy(galaxy, resourceInput);
-    std::cout << "Food allocation: delivered " << resources.delivered
-              << ", shortage " << resources.shortage
-              << ", route shipments " << resources.shipments.size() << '\n';
-
     const std::vector<FacilityOption> facilities = {
         {201, 2, "Farm", 40, 5, 12, 1, 2, 5},
         {202, 4, "Hospital", 30, 4, 2, 8, 4, 9},
@@ -125,6 +116,14 @@ int main() {
         {7001, 1, 4, ResourceType::Medicine, 25, 30, 10, 9, 0.85},
         {7002, 2, 3, ResourceType::ConstructionMaterials, 80, 30, 6, 5, 0.80}
     };
+    const auto manualMissionCount = missions.size();
+    appendShortageMissions(galaxy, forecast, ships, 0.0, missions);
+    for (std::size_t index = manualMissionCount; index < missions.size(); ++index) {
+        const auto& mission = missions[index];
+        std::cout << "Forecast mission " << mission.id << ": " << mission.cargoAmount
+                  << " units from planet " << mission.origin << " to planet "
+                  << mission.destination << " by hour " << mission.deadline << '\n';
+    }
     const MissionRouteProfiles routeProfiles;
     const auto schedule = scheduleMissionsGreedy(
         galaxy, ships, missions, 0.0, routeProfiles);
@@ -146,10 +145,20 @@ int main() {
 
         std::unordered_set<Id> affected(event.missionsToReplan.begin(),
                                         event.missionsToReplan.end());
+        std::unordered_set<Id> shipsToReplan;
+        for (const auto& assignment : schedule.assignments) {
+            if (affected.contains(assignment.missionId))
+                shipsToReplan.insert(assignment.spacecraftId);
+            if (shipsToReplan.contains(assignment.spacecraftId))
+                affected.insert(assignment.missionId);
+        }
         std::unordered_set<Id> shipsReservedByUnaffectedPlans;
+        std::vector<ScheduledMission> retainedAssignments;
         for (const ScheduledMission& assignment : schedule.assignments) {
-            if (!affected.contains(assignment.missionId))
+            if (!affected.contains(assignment.missionId)) {
                 shipsReservedByUnaffectedPlans.insert(assignment.spacecraftId);
+                retainedAssignments.push_back(assignment);
+            }
         }
         std::vector<Mission> affectedMissions;
         for (const Mission& mission : missions) {
@@ -164,7 +173,7 @@ int main() {
                 availableShips.push_back(ship);
         }
         const auto replanned = scheduleMissionsGreedy(
-            galaxy, availableShips, affectedMissions, 0.0, routeProfiles);
+            galaxy, availableShips, affectedMissions, 0.0, routeProfiles, retainedAssignments);
         for (const ScheduledMission& assignment : replanned.assignments)
             decisionIndex.registerPlan(galaxy, assignment);
         std::cout << "Affected missions replanned: "
@@ -175,8 +184,7 @@ int main() {
     Metrics metrics;
     metrics.graphNodesExplored = shortest.nodesExplored +
                                  schedule.routeNodesExplored;
-    metrics.candidatesEvaluated = schedule.candidateAssignmentsChecked +
-                                  resources.candidateRoutesEvaluated;
+    metrics.candidatesEvaluated = schedule.candidateAssignmentsChecked;
     metrics.statesExplored = breadthFirst.visitOrder.size() +
                              depthFirst.visitOrder.size();
     std::cout << "Counters: graph nodes " << metrics.graphNodesExplored

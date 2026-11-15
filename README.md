@@ -74,22 +74,36 @@ cmake --build build --config Release
 .\build\Release\chronos_nexus.exe
 ```
 
-The executable demonstrates graph traversal, route selection, resource forecasts and dispatch, facility selection, mission scheduling, route-event invalidation, and search counters on a small sample galaxy.
+The executable demonstrates graph traversal, route selection, resource forecasts and forecast-driven missions, facility selection, mission scheduling, route-event invalidation, and search counters on a small sample galaxy.
 
 ## Current limitations
 
 - The sample galaxy is small; no large or extreme dataset results are claimed yet.
 - The mission and resource allocators are heuristics, not global optimizers.
-- Operational resource deliveries and mission cargo currently reserve route capacity in separate planning calls.
+- Forecast-driven and manual missions share the scheduler's cargo capacity for the planning window. The standalone allocator remains available for comparison.
 - The scoring weights need calibration and justification.
 - Event handling currently demonstrates route block/restore/risk changes; other event types remain to be added.
 - Peak memory and full civilization score are not yet measured by the demo.
 
 ## Project requirements still to complete
 
-- Dataset generator and experiments at increasing sizes.
-- Full event suite, prediction-driven mission trigger, and end-to-end replanning.
+- Load generated datasets into the simulator and run experiments at increasing sizes.
+- Full event suite and simulation-time replanning.
 - Correctness arguments and detailed best/average/worst-case analysis for each component.
 - Experimental comparison of insertion sort vs merge sort and greedy choices on repeatable datasets.
 - Full score model, operational statistics, charts/tables, and final conclusions.
 - Input/output files, user instructions, and test cases.
+
+## Forecast-driven supply missions
+
+The demo predicts a food shortage at Haven after 24 simulation hours and generates a delivery from available donor stock. It proposes one delivery per threatened stock in a planning pass. The scheduler checks generated and manual missions together and reserves cargo on the loaded part of each route. A blocked edge triggers replanning for dependent missions and subsequent assignments of their spacecraft. The demo replans before departure and retains route capacity reservations for unaffected assignments. It conservatively excludes spacecraft with retained assignments from this replanning pass.
+
+## Generate benchmark input
+
+From the project directory in PowerShell 7, run:
+
+```powershell
+.\tools\New-Dataset.ps1 -Size Small -Seed 42
+```
+
+The presets are Small (100 planets, 500 routes, 50 missions), Medium (1,000 / 10,000 / 500), Large (10,000 / 100,000 / 5,000), and Extreme (100,000 / 1,000,000 / 50,000). Each writes four CSV files under datasets/<Size> by default. Pass -OutputDirectory to choose a different location. Route topology includes a directed ring so all planets are reachable. With the same PowerShell runtime and seed, the generated inputs can be reused for repeatable comparisons. The current executable still runs the built-in demo. Loading these files and measuring end-to-end performance are pending. Facilities and dynamic events are also pending in the generator.
