@@ -87,7 +87,7 @@ The executable demonstrates graph traversal, route selection, resource forecasts
 
 ## Project requirements still to complete
 
-- Load generated datasets into the simulator and run experiments at increasing sizes.
+- Run repeatable simulation experiments at increasing dataset sizes.
 - Full event suite and simulation-time replanning.
 - Correctness arguments and detailed best/average/worst-case analysis for each component.
 - Experimental comparison of insertion sort vs merge sort and greedy choices on repeatable datasets.
@@ -106,4 +106,62 @@ From the project directory in PowerShell 7, run:
 .\tools\New-Dataset.ps1 -Size Small -Seed 42
 ```
 
-The presets are Small (100 planets, 500 routes, 50 missions), Medium (1,000 / 10,000 / 500), Large (10,000 / 100,000 / 5,000), and Extreme (100,000 / 1,000,000 / 50,000). Each writes four CSV files under datasets/<Size> by default. Pass -OutputDirectory to choose a different location. Route topology includes a directed ring so all planets are reachable. With the same PowerShell runtime and seed, the generated inputs can be reused for repeatable comparisons. The current executable still runs the built-in demo. Loading these files and measuring end-to-end performance are pending. Facilities and dynamic events are also pending in the generator.
+The presets are Small (100 planets, 500 routes, 50 missions), Medium (1,000 / 10,000 / 500), Large (10,000 / 100,000 / 5,000), and Extreme (100,000 / 1,000,000 / 50,000). Each writes four CSV files under datasets/<Size> by default. Pass -OutputDirectory to choose a different location. Route topology includes a directed ring so all planets are reachable. With the same PowerShell runtime and seed, the generated inputs can be reused for repeatable comparisons. The executable accepts these files through --dataset DIRECTORY. Full simulation benchmarks are pending. Facilities and dynamic events are also pending in the generator.
+
+## Run CSV datasets
+
+Generate the Small dataset, then pass its directory to the executable:
+
+```powershell
+.\tools\New-Dataset.ps1 -Size Small -Seed 42
+.\build\Release\chronos_nexus.exe --dataset .\datasets\Small
+```
+
+The directory must contain planets.csv, routes.csv, spacecraft.csv, and missions.csv
+with the exact headers produced by the generator. UTF-8 BOM, CRLF/LF endings,
+quoted single-line fields, escaped quotes, and blank lines are supported.
+Numeric values must be finite and nonnegative. IDs must be unsigned integers.
+Duplicate IDs, unknown locations, invalid probabilities, excess stock and fuel,
+and malformed rows produce a file/line error and a nonzero exit status.
+CSV fields containing embedded newlines are outside this input format.
+
+The dataset entry point schedules the supplied missions and prints assignments,
+unscheduled IDs, load and scheduling milliseconds, explored nodes, and candidate
+counts. Total compute time excludes printing. It currently measures a single
+scheduling pass. Forecast mission generation and dynamic event simulation are
+demonstrated by running the executable without arguments.
+
+A local Small run with seed 42 assigned 42 of 50 missions with 100 planets,
+500 routes, and 10 spacecraft, checking 500 candidates. Timing depends on the
+machine and should be measured over repeated runs for the final report.
+
+## Forecast-driven dataset planning
+
+To generate supply missions for shortages projected over five days:
+
+```powershell
+.\build\Release\chronos_nexus.exe --dataset .\datasets\Small --forecast-days 5
+```
+
+Omitting --forecast-days schedules only input missions. The additional option
+reports threatened resource stocks and generated supply missions, with separate
+forecast and scheduling timings. Generated missions compete with input missions
+in the same scheduler. They are proposals; assignment does not establish delivery
+or prevention of a shortage. The current heuristic proposes at most one shipment
+per threatened stock and reserves donor stock conservatively across proposals.
+It does not yet account for incoming deliveries when predicting shortages.
+Forecast routing work is included in forecast time; the printed node/candidate
+counters currently cover scheduling only.
+
+The Small seed-42 run with this option generated seven supply missions.
+It scheduled 45 of 57 total missions and left 12 unscheduled. This is a single
+planning pass rather than a completed simulation.
+
+Run the focused end-to-end checks with PowerShell 7:
+
+```powershell
+.\tests\Test-Forecast.ps1 -Executable .\build\Release\chronos_nexus.exe
+```
+
+The checks verify automatic creation of a 100-unit delivery arriving in 11 hours,
+baseline execution with no generated missions, and rejection of negative horizons.

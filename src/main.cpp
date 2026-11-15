@@ -1,3 +1,5 @@
+#include "chronos/dataset.hpp"
+#include <chrono>
 #include "chronos/breadth_first.hpp"
 #include "chronos/depth_first.hpp"
 #include "chronos/development_planner.hpp"
@@ -55,7 +57,52 @@ void printSchedule(const chronos::MissionSchedule& schedule) {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1) {
+        if ((argc != 3 && argc != 5) || std::string_view(argv[1]) != "--dataset" || (argc == 5 && std::string_view(argv[3]) != "--forecast-days")) {
+            std::cerr << "Usage: chronos_nexus [--dataset DIRECTORY [--forecast-days DAYS]]\n";
+            return 1;
+        }
+        try {
+            const auto start = std::chrono::steady_clock::now();
+            auto data = chronos::loadDataset(argv[2]);
+            const auto loaded = std::chrono::steady_clock::now();
+            const auto suppliedMissions = data.missions.size();
+            std::size_t predictedShortages = 0;
+            if (argc == 5) {
+                const double horizon = chronos::csv::number(argv[4]);
+                const auto forecasts = chronos::forecastResources(data.galaxy, horizon);
+                for (const auto& forecast : forecasts)
+                    if (forecast.projectedStock < 0) ++predictedShortages;
+                chronos::appendShortageMissions(
+                    data.galaxy, forecasts, data.ships, 0.0, data.missions);
+            }
+            const auto predicted = std::chrono::steady_clock::now();
+            const auto schedule = chronos::scheduleMissionsGreedy(
+                data.galaxy, data.ships, data.missions, 0.0);
+            const auto finished = std::chrono::steady_clock::now();
+            std::cout << "Loaded " << data.galaxy.planetCount() << " planets, "
+                      << data.galaxy.routeCount() << " routes, " << data.ships.size()
+                      << " spacecraft, " << data.missions.size() << " missions\n";
+            std::cout << "Input missions: " << suppliedMissions
+                      << " | predicted shortages: " << predictedShortages
+                      << " | generated supply missions: "
+                      << data.missions.size() - suppliedMissions << '\n';
+            printSchedule(schedule);
+            std::cout << "Assigned: " << schedule.assignments.size()
+                      << " | unscheduled: " << schedule.unscheduledMissionIds.size()
+                      << "\nLoad ms: " << std::chrono::duration<double, std::milli>(loaded - start).count()
+                      << "\nForecast ms: " << std::chrono::duration<double, std::milli>(predicted - loaded).count()
+                      << "\nScheduling ms: " << std::chrono::duration<double, std::milli>(finished - predicted).count()
+                      << "\nTotal compute ms: " << std::chrono::duration<double, std::milli>(finished - start).count()
+                      << "\nNodes explored: " << schedule.routeNodesExplored
+                      << "\nCandidates checked: " << schedule.candidateAssignmentsChecked << '\n';
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Dataset error: " << error.what() << '\n';
+            return 1;
+        }
+    }
     using namespace chronos;
 
     Galaxy galaxy;
