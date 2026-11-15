@@ -38,6 +38,21 @@ chronos::Route makeRoute(chronos::Id id, chronos::Id from, chronos::Id to,
     return route;
 }
 
+void printSchedule(const chronos::MissionSchedule& schedule) {
+    for (const auto& assignment : schedule.assignments) {
+        std::cout << "Mission " << assignment.missionId
+                  << " | spacecraft " << assignment.spacecraftId
+                  << " | departure " << assignment.departure
+                  << " h | arrival " << assignment.arrival
+                  << " h | cargo " << assignment.cargoAmount
+                  << " | route IDs";
+        for (const auto routeId : assignment.routeIds)
+            std::cout << ' ' << routeId;
+        std::cout << '\n';
+    }
+    for (const auto missionId : schedule.unscheduledMissionIds)
+        std::cout << "Mission " << missionId << " | unscheduled\n";
+}
 } // namespace
 
 int main() {
@@ -132,6 +147,8 @@ int main() {
               << " unscheduled; candidates "
               << schedule.candidateAssignmentsChecked << '\n';
 
+    printSchedule(schedule);
+
     RouteDecisionIndex decisionIndex;
     for (const ScheduledMission& assignment : schedule.assignments)
         decisionIndex.registerPlan(galaxy, assignment);
@@ -174,6 +191,7 @@ int main() {
         }
         const auto replanned = scheduleMissionsGreedy(
             galaxy, availableShips, affectedMissions, 0.0, routeProfiles, retainedAssignments);
+        printSchedule(replanned);
         for (const ScheduledMission& assignment : replanned.assignments)
             decisionIndex.registerPlan(galaxy, assignment);
         std::cout << "Affected missions replanned: "
