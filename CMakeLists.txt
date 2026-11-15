@@ -17,3 +17,10 @@ else()
     target_compile_options(chronos_nexus PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(inventory_test tests/inventory_test.cpp src/galaxy.cpp)
+    target_include_directories(inventory_test PRIVATE include)
+    add_test(NAME inventory_execution COMMAND inventory_test)
+endif()

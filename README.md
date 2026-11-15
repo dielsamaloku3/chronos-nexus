@@ -165,3 +165,38 @@ Run the focused end-to-end checks with PowerShell 7:
 
 The checks verify automatic creation of a 100-unit delivery arriving in 11 hours,
 baseline execution with no generated missions, and rejection of negative horizons.
+
+## Inventory execution
+
+Dataset runs now execute the fixed schedule against a separate inventory snapshot.
+Stock evolves continuously at constant net production minus consumption rates.
+Cargo is removed at pickup, after the empty approach journey, and added at arrival.
+Insufficient source stock fails pickup without creating cargo. Destination overflow
+is counted as waste; partial or late deliveries are counted as failed missions,
+while their accepted resource amount is still reported. Unknown destination
+resource storage rejects the cargo as waste. Unscheduled missions are reported
+separately. The input galaxy remains available for comparisons.
+
+Equal-time events use mission ID order, with each mission's pickup preceding its
+arrival. This deterministic convention can affect same-time transfer chains.
+The execution horizon ends at the final scheduled arrival; with no assignments
+no simulation time elapses. Unmet consumption measures accumulated units that
+could not be consumed. It does not estimate population survival.
+
+This is inventory execution of a fixed plan. Route failures, spacecraft movement
+and fuel-state updates, feedback into replanning, and stochastic execution remain
+pending. In particular, the scheduler can propose cargo without sufficient stock;
+execution now exposes such proposals as failed pickups.
+
+For A assignments and R resource stocks, execution takes O(A log A + A*R + L)
+time, where L counts approach route edges, with O(A + R + M) extra space for
+M input missions. This initial full-stock update needs optimization before
+Extreme-scale simulation.
+
+Inventory tests cover normal transfer and stock conservation, insufficient donor
+stock, storage overflow, late arrival with unmet consumption, and duplicate
+assignment rejection. Run them through CTest after building:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```

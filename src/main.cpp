@@ -1,3 +1,4 @@
+#include "chronos/delivery_execution.hpp"
 #include "chronos/dataset.hpp"
 #include <chrono>
 #include "chronos/breadth_first.hpp"
@@ -80,7 +81,13 @@ int main(int argc, char** argv) {
             const auto predicted = std::chrono::steady_clock::now();
             const auto schedule = chronos::scheduleMissionsGreedy(
                 data.galaxy, data.ships, data.missions, 0.0);
+            const auto scheduled = std::chrono::steady_clock::now();
+            const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule);
             const auto finished = std::chrono::steady_clock::now();
+            std::cout << "Inventory execution: completed " << deliveries.completed
+                      << " | failed " << deliveries.failed << " | delivered " << deliveries.delivered
+                      << " | unmet consumption " << deliveries.unmetConsumption
+                      << " | waste " << deliveries.waste << '\n';
             std::cout << "Loaded " << data.galaxy.planetCount() << " planets, "
                       << data.galaxy.routeCount() << " routes, " << data.ships.size()
                       << " spacecraft, " << data.missions.size() << " missions\n";
@@ -93,7 +100,8 @@ int main(int argc, char** argv) {
                       << " | unscheduled: " << schedule.unscheduledMissionIds.size()
                       << "\nLoad ms: " << std::chrono::duration<double, std::milli>(loaded - start).count()
                       << "\nForecast ms: " << std::chrono::duration<double, std::milli>(predicted - loaded).count()
-                      << "\nScheduling ms: " << std::chrono::duration<double, std::milli>(finished - predicted).count()
+                      << "\nScheduling ms: " << std::chrono::duration<double, std::milli>(scheduled - predicted).count()
+                      << "\nInventory execution ms: " << std::chrono::duration<double, std::milli>(finished - scheduled).count()
                       << "\nTotal compute ms: " << std::chrono::duration<double, std::milli>(finished - start).count()
                       << "\nNodes explored: " << schedule.routeNodesExplored
                       << "\nCandidates checked: " << schedule.candidateAssignmentsChecked << '\n';
