@@ -82,12 +82,12 @@ int main(int argc, char** argv) {
             const auto schedule = chronos::scheduleMissionsGreedy(
                 data.galaxy, data.ships, data.missions, 0.0);
             const auto scheduled = std::chrono::steady_clock::now();
-            const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule);
+            const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule, &data.ships);
             const auto finished = std::chrono::steady_clock::now();
             std::cout << "Inventory execution: completed " << deliveries.completed
                       << " | failed " << deliveries.failed << " | delivered " << deliveries.delivered
                       << " | unmet consumption " << deliveries.unmetConsumption
-                      << " | waste " << deliveries.waste << '\n';
+                      << " | fuel consumed " << deliveries.fuelConsumed << " | waste " << deliveries.waste << '\n';
             std::cout << "Loaded " << data.galaxy.planetCount() << " planets, "
                       << data.galaxy.routeCount() << " routes, " << data.ships.size()
                       << " spacecraft, " << data.missions.size() << " missions\n";
@@ -96,6 +96,18 @@ int main(int argc, char** argv) {
                       << " | generated supply missions: "
                       << data.missions.size() - suppliedMissions << '\n';
             printSchedule(schedule);
+            for (const auto& initialShip : data.ships) {
+                const auto& finalShip = deliveries.spacecraft.at(initialShip.id);
+                std::cout << "Spacecraft " << finalShip.id << " | final planet "
+                          << finalShip.location << " | fuel " << finalShip.fuel
+                          << " | available at " << finalShip.availableAt << " h\n";
+            }
+            for (const auto& assignment : schedule.assignments) {
+                const auto reason = deliveries.failureReasons.find(assignment.missionId);
+                if (reason != deliveries.failureReasons.end())
+                    std::cout << "Mission " << assignment.missionId << " failed: "
+                              << reason->second << '\n';
+            }
             std::cout << "Assigned: " << schedule.assignments.size()
                       << " | unscheduled: " << schedule.unscheduledMissionIds.size()
                       << "\nLoad ms: " << std::chrono::duration<double, std::milli>(loaded - start).count()

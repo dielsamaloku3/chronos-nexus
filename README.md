@@ -177,14 +177,13 @@ while their accepted resource amount is still reported. Unknown destination
 resource storage rejects the cargo as waste. Unscheduled missions are reported
 separately. The input galaxy remains available for comparisons.
 
-Equal-time events use mission ID order, with each mission's pickup preceding its
+Equal-time events use assignment order, with each mission's pickup preceding its
 arrival. This deterministic convention can affect same-time transfer chains.
 The execution horizon ends at the final scheduled arrival; with no assignments
 no simulation time elapses. Unmet consumption measures accumulated units that
 could not be consumed. It does not estimate population survival.
 
-This is inventory execution of a fixed plan. Route failures, spacecraft movement
-and fuel-state updates, feedback into replanning, and stochastic execution remain
+This is inventory execution of a fixed plan. Mid-flight route failures, feedback into replanning, and stochastic execution remain
 pending. In particular, the scheduler can propose cargo without sufficient stock;
 execution now exposes such proposals as failed pickups.
 
@@ -200,3 +199,30 @@ assignment rejection. Run them through CTest after building:
 ```powershell
 ctest --test-dir build -C Release --output-on-failure
 ```
+
+## Spacecraft execution
+
+Dataset execution passes the initial fleet into the inventory simulator. Departure
+checks actual location, availability, cargo capacity, route availability, and enough
+fuel for both approach and delivery. The ship is busy until arrival or failed
+pickup. Fuel is debited at the start of each leg. Position updates at pickup and
+delivery; a failed pickup leaves the ship at the origin with only approach fuel
+spent. Subsequent assignments check that resulting position and fuel again.
+
+Route continuity, cargo route suffix, and arrival time are validated against the
+graph. Travel hours currently use the route values directly; ship speed modifiers
+are pending. Mid-flight position and random failures remain future work.
+
+Equal-time events follow assignment order, then departure, pickup, and arrival
+within each assignment. The scheduler emits each ship's assignments in execution
+order, allowing arrival and the next departure at the same time, including
+zero-duration journeys. External callers must preserve that ordering. Conflicting
+assignments are rejected at execution through the busy-ship check.
+
+The optional fleet argument preserves the inventory-only calling interface.
+Returned results include final spacecraft states, actual fuel spent, and reasons
+for departure and pickup failures. Each run starts from its supplied snapshots.
+
+Fleet tests cover consecutive missions with reversed mission IDs, exact-time
+handoff, insufficient fuel, overlapping assignments, a downstream mission after
+failed pickup, and fuel/location after an empty approach and failed pickup.
