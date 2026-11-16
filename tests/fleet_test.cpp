@@ -43,5 +43,20 @@ int main() {
     result=executeDeliveries(g,missions,schedule,&fleet);
     check(result.failed==1 && result.spacecraft.at(1).location==2);
     check(result.spacecraft.at(1).fuel==95 && result.spacecraft.at(1).availableAt==2);
+    fleet[0].speed=2;
+    missions={{1,1,2,ResourceType::Food,10,1.5,1,1,0}};
+    auto faster = scheduleMissionsGreedy(g, fleet, missions, 0);
+    check(faster.assignments.size()==1 && faster.assignments[0].arrival==1);
+    result=executeDeliveries(g,missions,faster,&fleet);
+    check(result.completed==1 && result.spacecraft.at(1).availableAt==1);
+    check(result.fuelConsumed==5);
+    fleet[0].speed=1;
+    check(scheduleMissionsGreedy(g,fleet,missions,0).assignments.empty());
+    fleet[0].speed=0;
+    check(scheduleMissionsGreedy(g,fleet,missions,0).assignments.empty());
+    bool rejected=false;
+    try { (void)executeDeliveries(g,missions,faster,&fleet); }
+    catch(const std::invalid_argument&) { rejected=true; }
+    check(rejected);
     std::cout << "Fleet checks passed\n";
 }

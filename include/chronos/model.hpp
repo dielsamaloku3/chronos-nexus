@@ -56,7 +56,7 @@ struct Spacecraft {
     double cargoCapacity{};
     double fuelCapacity{};
     double fuel{};
-    double speed{};
+    double speed{}; // Positive multiplier of baseline route speed; 2 halves travel time.
     TimePoint availableAt{};
     double reliability{1.0};
     double operatingCostPerHour{};

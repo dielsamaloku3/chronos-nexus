@@ -210,8 +210,7 @@ delivery; a failed pickup leaves the ship at the origin with only approach fuel
 spent. Subsequent assignments check that resulting position and fuel again.
 
 Route continuity, cargo route suffix, and arrival time are validated against the
-graph. Travel hours currently use the route values directly; ship speed modifiers
-are pending. Mid-flight position and random failures remain future work.
+graph. Travel hours use baseline route duration divided by ship speed. Mid-flight position and random failures remain future work.
 
 Equal-time events follow assignment order, then departure, pickup, and arrival
 within each assignment. The scheduler emits each ship's assignments in execution
@@ -226,3 +225,44 @@ for departure and pickup failures. Each run starts from its supplied snapshots.
 Fleet tests cover consecutive missions with reversed mission IDs, exact-time
 handoff, insufficient fuel, overlapping assignments, a downstream mission after
 failed pickup, and fuel/location after an empty approach and failed pickup.
+## Speed-aware planning
+
+Spacecraft speed is a positive dimensionless multiplier. A route taking two
+baseline hours takes one hour at speed 2. The scheduler scales the time weight
+during path search, checks deadlines with actual travel duration, and charges
+hourly operating cost using that duration. Execution uses the same conversion
+for pickup and arrival. Fuel cost remains the per-route cost from the dataset.
+Forecast proposals use the fastest valid ship as an optimistic reachability
+bound; the scheduler still validates the specific ship and its approach.
+
+Tests verify a speed-2 ship meeting a deadline that a speed-1 ship misses,
+execution agreement, constant route fuel cost, and rejection of zero speed.
+
+## Shortage-aware bounded repair
+
+The route-event demo now orders affected missions by the earlier of their
+deadline and the destination's predicted stock depletion time. Ties use higher
+priority then lower mission ID. The scheduler preserves this order and enforces
+its normal route, cargo, fuel, reliability, and deadline constraints. A configurable
+mission-count budget caps the selected prefix. The demo uses 32. Deferred missions
+are reported separately and their invalid plans remain removed from the index.
+
+This bounds assignment candidate checks by B*S for B selected missions and S
+ships. It does not provide a wall-clock or memory bound. Ranking K affected
+missions costs O(K log K), with O(K) extra storage. Routing still dominates the
+scheduler cost. Existing demo dependency propagation and reservations remain in
+use; ships with retained assignments are conservatively excluded from repair.
+
+The controlled test compares earliest-deadline scheduling with shortage-aware
+repair: one colony exhausts food in 3 hours and another in 20 hours, while their
+mission deadlines have the reverse order. With one mission allowed, repair
+selects the colony facing the earlier shortage. Tests also cover zero budget
+and retained cargo capacity.
+
+This is the initial modified heuristic contribution. It has no global optimality
+guarantee. Incoming deliveries are not included in its depletion estimate.
+Ranking can defer valuable missions and conservative ship exclusion can lose
+feasible opportunities. General dynamic simulation, strict runtime budgets,
+resource-reservation dependency propagation, and larger comparative experiments
+remain pending. The controlled test alone does not establish broad superiority
+or uniqueness.

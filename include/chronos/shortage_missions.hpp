@@ -25,7 +25,13 @@ inline void appendShortageMissions(
     });
 
     double maxCargo = 0.0;
-    for (const auto& ship : ships) maxCargo = std::max(maxCargo, ship.cargoCapacity);
+    double maxSpeed = 0.0;
+    for (const auto& ship : ships) {
+        if (!std::isfinite(ship.speed) || ship.speed <= 0) continue;
+        maxCargo = std::max(maxCargo, ship.cargoCapacity);
+        maxSpeed = std::max(maxSpeed, ship.speed);
+    }
+    if (maxSpeed == 0) return;
     std::unordered_set<Id> missionIds;
     std::unordered_map<ResourceType, std::unordered_map<Id, double>> reserved;
     for (const auto& mission : missions) {
@@ -59,7 +65,7 @@ inline void appendShortageMissions(
             if (amount <= 0.0) continue;
             const auto route = galaxy.shortestRoute(donorId, shortage.planet,
                 RouteWeights{.time = 1.0}, nullptr, amount);
-            if (!route.plan || now + route.plan->travelHours > deadline) continue;
+            if (!route.plan || now + route.plan->travelHours / maxSpeed > deadline) continue;
             const double cost = route.plan->weightedCost;
             if (amount > bestAmount || (amount == bestAmount &&
                 (cost < bestCost || (cost == bestCost && donorId < bestDonor)))) {

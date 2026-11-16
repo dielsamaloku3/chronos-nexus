@@ -69,7 +69,7 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
     const Galaxy& galaxy, std::vector<Spacecraft> spacecraft,
     std::vector<Mission> missions, TimePoint now,
     const MissionRouteProfiles& profiles = {},
-    const std::vector<ScheduledMission>& retained = {}) {
+    const std::vector<ScheduledMission>& retained = {}, bool preserveMissionOrder = false) {
     MissionSchedule result;
     if (!std::isfinite(now))
         throw std::invalid_argument("Current time must be finite");
@@ -87,7 +87,9 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         }
     }
     missions = std::move(validMissions);
-    if (missions.size() <= 32)
+    if (preserveMissionOrder) {
+        // Caller supplies a documented alternative scheduling priority.
+    } else if (missions.size() <= 32)
         insertionSortMissionsByDeadline(missions);
     else
         mergeSortMissionsByDeadline(missions);
@@ -121,7 +123,7 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         for (std::size_t i = 0; i < spacecraft.size(); ++i) {
             ++result.candidateAssignmentsChecked;
             const Spacecraft& ship = spacecraft[i];
-            if (!std::isfinite(ship.cargoCapacity) || ship.cargoCapacity < 0.0 ||
+            if (!std::isfinite(ship.speed) || ship.speed <= 0.0 || !std::isfinite(ship.cargoCapacity) || ship.cargoCapacity < 0.0 ||
                 ship.cargoCapacity < mission.cargoAmount || ship.fuel < 0.0 ||
                 !std::isfinite(ship.fuel) || !std::isfinite(ship.fuelCapacity) ||
                 ship.fuel > ship.fuelCapacity || !std::isfinite(ship.reliability) ||
@@ -131,8 +133,9 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
                 ship.operatingCostPerHour < 0.0 ||
                 !galaxy.findPlanet(ship.location)) continue;
 
-            const RouteWeights& weights = mission.cargoType == ResourceType::Medicine
+            RouteWeights weights = mission.cargoType == ResourceType::Medicine
                 ? profiles.emergencyMedical : profiles.standard;
+            weights.time /= ship.speed;
             const auto approachResult = galaxy.shortestRoute(
                 ship.location, mission.origin, weights);
             result.routeNodesExplored += approachResult.nodesExplored;
@@ -149,12 +152,12 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
                                           delivery, mission.cargoAmount)) continue;
 
             const double fuelNeeded = approach.fuel + delivery.fuel;
-            const double travelHours = approach.travelHours + delivery.travelHours;
+            const double travelHours = (approach.travelHours + delivery.travelHours) / ship.speed;
             const TimePoint departure = std::max(now, ship.availableAt);
             const TimePoint arrival = departure + travelHours;
             const double reliability = ship.reliability * approach.reliability *
                                       delivery.reliability;
-            if (fuelNeeded > ship.fuel || arrival > mission.deadline ||
+            if (!std::isfinite(arrival) || fuelNeeded > ship.fuel || arrival > mission.deadline ||
                 reliability < mission.requiredReliability) continue;
 
             const double cost = approach.weightedCost + delivery.weightedCost +

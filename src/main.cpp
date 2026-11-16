@@ -1,3 +1,4 @@
+#include "chronos/urgent_replanning.hpp"
 #include "chronos/delivery_execution.hpp"
 #include "chronos/dataset.hpp"
 #include <chrono>
@@ -256,8 +257,10 @@ int main(int argc, char** argv) {
             if (!shipsReservedByUnaffectedPlans.contains(ship.id))
                 availableShips.push_back(ship);
         }
-        const auto replanned = scheduleMissionsGreedy(
-            galaxy, availableShips, affectedMissions, 0.0, routeProfiles, retainedAssignments);
+        const auto repair = repairUrgentMissions(
+            galaxy, availableShips, affectedMissions, 0.0, 32, routeProfiles, retainedAssignments);
+        const auto& replanned = repair.schedule;
+        std::cout << "Deferred repair missions: " << repair.deferredMissionIds.size() << '\n';
         printSchedule(replanned);
         for (const ScheduledMission& assignment : replanned.assignments)
             decisionIndex.registerPlan(galaxy, assignment);

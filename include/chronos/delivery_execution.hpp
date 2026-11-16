@@ -51,7 +51,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& galaxy,
             if (!result.spacecraft.emplace(ship.id, ship).second ||
                 !galaxy.findPlanet(ship.location) || !std::isfinite(ship.fuel) ||
                 !std::isfinite(ship.fuelCapacity) || ship.fuel < 0 ||
-                ship.fuel > ship.fuelCapacity || !std::isfinite(ship.availableAt) ||
+                ship.fuel > ship.fuelCapacity || !std::isfinite(ship.speed) || ship.speed <= 0 || !std::isfinite(ship.availableAt) ||
                 !std::isfinite(ship.cargoCapacity) || ship.cargoCapacity < 0)
                 throw std::invalid_argument("Invalid fleet");
         }
@@ -73,12 +73,19 @@ inline DeliveryResults executeDeliveries(const Galaxy& galaxy,
             !assigned.insert(assignment.missionId).second ||
             assignment.cargoRouteIds.size() > assignment.routeIds.size())
             throw std::invalid_argument("Invalid delivery assignment");
+        double speed = 1.0;
+        if (fleet) {
+            const auto ship = result.spacecraft.find(assignment.spacecraftId);
+            if (ship == result.spacecraft.end())
+                throw std::invalid_argument("Unknown spacecraft");
+            speed = ship->second.speed;
+        }
         double pickup = assignment.departure;
         const auto approachCount = assignment.routeIds.size() - assignment.cargoRouteIds.size();
         for (std::size_t index = 0; index < approachCount; ++index) {
             const auto* route = galaxy.findRoute(assignment.routeIds[index]);
             if (!route) throw std::invalid_argument("Unknown approach route");
-            pickup += route->travelHours;
+            pickup += route->travelHours / speed;
         }
         if (!std::isfinite(pickup) || !std::isfinite(assignment.arrival) ||
             pickup < 0 || assignment.arrival < pickup)
@@ -108,7 +115,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& galaxy,
                     assignment.cargoRouteIds[index - approachCount] != route->id)
                     throw std::invalid_argument("Invalid cargo route suffix");
                 position = route->to;
-                duration += route->travelHours;
+                duration += route->travelHours / speed;
                 if (index < approachCount) journey.approachFuel += route->fuelCost;
                 else journey.deliveryFuel += route->fuelCost;
             }
