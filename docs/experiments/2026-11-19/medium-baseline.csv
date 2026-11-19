@@ -1,0 +1,2 @@
+"planets","routes","ships","input_missions","generated_missions","assigned","unscheduled","completed","failed","delivered","unmet_consumption","waste","fuel","events","simulated_hours","stock_updates","nodes","candidates","load_ms","forecast_ms","schedule_ms","execution_ms","total_ms","run"
+"1000","10000","100","500","0","482","18","443","39","22197.966666666667","40830","62862.900000000009","18814","0","240","1881","25763817","50000","78.968000000000004","0.0001","33225.186300000001","3.9786999999999999","33308.133099999999","1"

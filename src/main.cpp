@@ -61,18 +61,69 @@ void printSchedule(const chronos::MissionSchedule& schedule) {
 
 int main(int argc, char** argv) {
     if (argc > 1) {
-        if ((argc != 3 && argc != 5) || std::string_view(argv[1]) != "--dataset" || (argc == 5 && std::string_view(argv[3]) != "--forecast-days")) {
-            std::cerr << "Usage: chronos_nexus [--dataset DIRECTORY [--forecast-days DAYS]]\n";
-            return 1;
-        }
         try {
+            std::string datasetDirectory;
+            std::string reportPath;
+            std::optional<double> forecastDays;
+            std::optional<double> untilHours;
+            std::optional<std::uint64_t> constructionBudget;
+            bool summaryOnly = false;
+            bool reactToEvents = false;
+            bool cacheDeliveryRoutes = true;
+            std::unordered_set<std::string> seen;
+            for (int index = 1; index < argc; ++index) {
+                const std::string option = argv[index];
+                if (!seen.insert(option).second)
+                    throw std::invalid_argument("Repeated option: " + option);
+                if (option == "--react-to-events") {
+                    reactToEvents = true;
+                    continue;
+                }
+                if (option == "--no-route-cache") {
+                    cacheDeliveryRoutes = false;
+                    continue;
+                }
+                if (option == "--summary") {
+                    summaryOnly = true;
+                    continue;
+                }
+                if (option != "--dataset" && option != "--forecast-days" &&
+                    option != "--until-hours" && option != "--report" && option != "--construction-budget")
+                    throw std::invalid_argument("Unknown option: " + option);
+                if (++index == argc) throw std::invalid_argument("Missing value for " + option);
+                if (option == "--dataset") datasetDirectory = argv[index];
+                else if (option == "--report") reportPath = argv[index];
+                else if (option == "--construction-budget") constructionBudget = chronos::csv::integer(argv[index]);
+                else if (option == "--forecast-days") forecastDays = chronos::csv::number(argv[index]);
+                else untilHours = chronos::csv::number(argv[index]);
+            }
+            if (datasetDirectory.empty())
+                throw std::invalid_argument("Use --dataset DIRECTORY [--forecast-days DAYS] [--until-hours HOURS] [--summary] [--report FILE] [--no-route-cache] [--react-to-events] [--construction-budget AMOUNT]");
+            if (reactToEvents && !untilHours)
+                throw std::invalid_argument("--react-to-events requires --until-hours");
             const auto start = std::chrono::steady_clock::now();
-            auto data = chronos::loadDataset(argv[2]);
+            auto data = chronos::loadDataset(datasetDirectory);
             const auto loaded = std::chrono::steady_clock::now();
+            std::vector<chronos::FacilityOption> eligibleFacilities;
+            std::vector<chronos::FacilityOption> selectedFacilities;
+            chronos::DevelopmentPlan development;
+            if (constructionBudget) {
+                for (const auto& facility : data.facilities)
+                    if (!untilHours || static_cast<double>(facility.constructionDays)*24 <= *untilHours)
+                        eligibleFacilities.push_back(facility);
+                if (!eligibleFacilities.empty()) {
+                    development = chronos::planDevelopment(eligibleFacilities,*constructionBudget);
+                    const std::unordered_set<chronos::Id> selected(
+                        development.selection.facilityIds.begin(),development.selection.facilityIds.end());
+                    for (const auto& facility : eligibleFacilities)
+                        if (selected.contains(facility.id)) selectedFacilities.push_back(facility);
+                }
+            }
+            const auto constructionPlanned = std::chrono::steady_clock::now();
             const auto suppliedMissions = data.missions.size();
             std::size_t predictedShortages = 0;
-            if (argc == 5) {
-                const double horizon = chronos::csv::number(argv[4]);
+            if (forecastDays) {
+                const double horizon = *forecastDays;
                 const auto forecasts = chronos::forecastResources(data.galaxy, horizon);
                 for (const auto& forecast : forecasts)
                     if (forecast.projectedStock < 0) ++predictedShortages;
@@ -81,14 +132,22 @@ int main(int argc, char** argv) {
             }
             const auto predicted = std::chrono::steady_clock::now();
             const auto schedule = chronos::scheduleMissionsGreedy(
-                data.galaxy, data.ships, data.missions, 0.0);
+                data.galaxy, data.ships, data.missions, 0.0, {}, {}, false, cacheDeliveryRoutes);
             const auto scheduled = std::chrono::steady_clock::now();
-            const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule, &data.ships);
+            const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule, &data.ships, data.events, untilHours,
+                chronos::ResponseOptions{reactToEvents,forecastDays.value_or(5.0),{}},selectedFacilities);
             const auto finished = std::chrono::steady_clock::now();
+            std::cout << "Construction: selected " << selectedFacilities.size()
+                      << " | cost " << development.selection.totalCost
+                      << " | completed " << deliveries.completedFacilities.size() << '\n';
+            if (!summaryOnly)
+                for (const auto& facility : selectedFacilities)
+                    std::cout << "Facility " << facility.id << " | planet " << facility.planet
+                              << " | completes at " << facility.constructionDays*24.0 << " h\n";
             std::cout << "Inventory execution: completed " << deliveries.completed
                       << " | failed " << deliveries.failed << " | delivered " << deliveries.delivered
                       << " | unmet consumption " << deliveries.unmetConsumption
-                      << " | fuel consumed " << deliveries.fuelConsumed << " | waste " << deliveries.waste << '\n';
+                      << " | resource events " << deliveries.eventsHandled << " | fuel consumed " << deliveries.fuelConsumed << " | waste " << deliveries.waste << '\n';
             std::cout << "Loaded " << data.galaxy.planetCount() << " planets, "
                       << data.galaxy.routeCount() << " routes, " << data.ships.size()
                       << " spacecraft, " << data.missions.size() << " missions\n";
@@ -96,28 +155,75 @@ int main(int argc, char** argv) {
                       << " | predicted shortages: " << predictedShortages
                       << " | generated supply missions: "
                       << data.missions.size() - suppliedMissions << '\n';
-            printSchedule(schedule);
-            for (const auto& initialShip : data.ships) {
-                const auto& finalShip = deliveries.spacecraft.at(initialShip.id);
-                std::cout << "Spacecraft " << finalShip.id << " | final planet "
-                          << finalShip.location << " | fuel " << finalShip.fuel
-                          << " | available at " << finalShip.availableAt << " h\n";
+            std::cout << "Event responses: " << deliveries.responseAttempts
+                      << " | new supply missions: " << deliveries.responseMissions.size()
+                      << " | response time ms: " << deliveries.responseMilliseconds << '\n';
+            if (!summaryOnly) {
+                chronos::MissionSchedule responseSchedule;
+                responseSchedule.assignments = deliveries.responseAssignments;
+                printSchedule(responseSchedule);
+                printSchedule(schedule);
+                for (const auto& initialShip : data.ships) {
+                    const auto& finalShip = deliveries.spacecraft.at(initialShip.id);
+                    std::cout << "Spacecraft " << finalShip.id << " | final planet "
+                              << finalShip.location << " | fuel " << finalShip.fuel
+                              << " | available at " << finalShip.availableAt << " h\n";
+                }
+                for (const auto& assignment : schedule.assignments) {
+                    const auto reason = deliveries.failureReasons.find(assignment.missionId);
+                    if (reason != deliveries.failureReasons.end())
+                        std::cout << "Mission " << assignment.missionId << " failed: "
+                                  << reason->second << '\n';
+                }
             }
-            for (const auto& assignment : schedule.assignments) {
-                const auto reason = deliveries.failureReasons.find(assignment.missionId);
-                if (reason != deliveries.failureReasons.end())
-                    std::cout << "Mission " << assignment.missionId << " failed: "
-                              << reason->second << '\n';
-            }
-            std::cout << "Assigned: " << schedule.assignments.size()
+            std::cout << "Assigned: " << schedule.assignments.size() + deliveries.responseAssignments.size()
                       << " | unscheduled: " << schedule.unscheduledMissionIds.size()
                       << "\nLoad ms: " << std::chrono::duration<double, std::milli>(loaded - start).count()
-                      << "\nForecast ms: " << std::chrono::duration<double, std::milli>(predicted - loaded).count()
+                      << "\nConstruction planning ms: " << std::chrono::duration<double,std::milli>(constructionPlanned-loaded).count()
+                      << "\nForecast ms: " << std::chrono::duration<double, std::milli>(predicted - constructionPlanned).count()
                       << "\nScheduling ms: " << std::chrono::duration<double, std::milli>(scheduled - predicted).count()
                       << "\nInventory execution ms: " << std::chrono::duration<double, std::milli>(finished - scheduled).count()
                       << "\nTotal compute ms: " << std::chrono::duration<double, std::milli>(finished - start).count()
                       << "\nNodes explored: " << schedule.routeNodesExplored
-                      << "\nCandidates checked: " << schedule.candidateAssignmentsChecked << '\n';
+                      << "\nCandidates checked: " << schedule.candidateAssignmentsChecked
+                      << "\nRoute cache hits: " << schedule.routeCacheHits
+                      << "\nStock updates: " << deliveries.stockUpdates
+                      << "\nResponse nodes: " << deliveries.responseNodes
+                      << "\nResponse candidates: " << deliveries.responseCandidates
+                      << "\nDistance travelled: " << deliveries.distanceTravelled
+                      << "\nTransportation cost: " << deliveries.transportationCost
+                      << "\nAccumulated route risk: " << deliveries.accumulatedRisk
+                      << "\nFlight hours: " << deliveries.flightHours
+                      << "\nSimulated hours: " << deliveries.elapsedHours << '\n';
+            if (!reportPath.empty()) {
+                std::ofstream report(reportPath);
+                if (!report) throw std::runtime_error("Cannot open report: " + reportPath);
+                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours\n";
+                report << std::setprecision(17)
+                       << data.galaxy.planetCount() << ',' << data.galaxy.routeCount() << ','
+                       << data.ships.size() << ',' << suppliedMissions << ','
+                       << data.missions.size() - suppliedMissions + deliveries.responseMissions.size() << ','
+                       << schedule.assignments.size() + deliveries.responseAssignments.size() << ','
+                       << schedule.unscheduledMissionIds.size() << ',' << deliveries.completed << ','
+                       << deliveries.failed << ',' << deliveries.delivered << ',' << deliveries.unmetConsumption << ','
+                       << deliveries.waste << ',' << deliveries.fuelConsumed << ',' << deliveries.eventsHandled << ','
+                       << deliveries.elapsedHours << ',' << deliveries.stockUpdates << ',' << schedule.routeNodesExplored << ','
+                       << schedule.candidateAssignmentsChecked << ',' << schedule.routeCacheHits << ','
+                       << std::chrono::duration<double, std::milli>(loaded-start).count() << ','
+                       << std::chrono::duration<double, std::milli>(predicted-constructionPlanned).count() << ','
+                       << std::chrono::duration<double, std::milli>(scheduled-predicted).count() << ','
+                       << std::chrono::duration<double, std::milli>(finished-scheduled).count() << ','
+                                              << std::chrono::duration<double, std::milli>(finished-start).count() << ','
+                       << deliveries.responseAttempts << ',' << deliveries.responseMissions.size() << ','
+                       << deliveries.responseMilliseconds << ',' << deliveries.responseNodes << ','
+                                              << deliveries.responseCandidates << ',' << selectedFacilities.size() << ','
+                       << development.selection.totalCost << ',' << deliveries.completedFacilities.size() << ','
+                       << std::chrono::duration<double,std::milli>(constructionPlanned-loaded).count() << ','
+                       << deliveries.distanceTravelled << ',' << deliveries.transportationCost << ','
+                       << deliveries.accumulatedRisk << ',' << deliveries.flightHours << '\n';
+                report.flush();
+                if (!report) throw std::runtime_error("Failed writing report: " + reportPath);
+            }
             return 0;
         } catch (const std::exception& error) {
             std::cerr << "Dataset error: " << error.what() << '\n';

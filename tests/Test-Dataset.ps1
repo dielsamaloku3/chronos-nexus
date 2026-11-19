@@ -1,0 +1,75 @@
+param([Parameter(Mandatory=$true)][string]$Executable)
+$ErrorActionPreference = 'Stop'
+$Executable = (Resolve-Path $Executable).Path
+$directory = Join-Path ([IO.Path]::GetTempPath()) ("chronos-dataset-" + [Guid]::NewGuid())
+New-Item -ItemType Directory $directory | Out-Null
+@"
+id,name,population,strategic_importance,food,storage,production_per_day,consumption_per_day
+1,"Donor, A",100,1,100,200,0,0
+2,Recipient,100,2,100,200,0,0
+"@ | Set-Content "$directory/planets.csv"
+@"
+id,from,to,distance,travel_hours,fuel,risk,capacity,reliability
+1,1,2,10,2,5,0,100,1
+"@ | Set-Content "$directory/routes.csv"
+@"
+id,location,cargo_capacity,fuel_capacity,fuel,speed,available_at,reliability,operating_cost_per_hour
+1,1,100,100,100,1,0,1,0
+"@ | Set-Content "$directory/spacecraft.csv"
+@"
+id,origin,destination,cargo_type,amount,deadline_hours,priority,importance,required_reliability
+1,1,2,Medicine,20,24,1,1,0
+"@ | Set-Content "$directory/missions.csv"
+@"
+planet,resource,stored,capacity,production_per_day,consumption_per_day
+1,Medicine,50,100,0,0
+2,Medicine,0,100,0,0
+"@ | Set-Content "$directory/resources.csv"
+@"
+time_hours,type,planet,resource,value
+12,set_consumption,2,Medicine,24
+"@ | Set-Content "$directory/events.csv"
+$output = & $Executable --dataset $directory --until-hours 24 --summary --report "$directory/report.csv" 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Dataset integration failed: $output" }
+$report = Import-Csv "$directory/report.csv"
+if ($report.completed -ne 1 -or $report.delivered -ne 20 -or
+    $report.events -ne 1 -or $report.simulated_hours -ne 24) {
+    throw 'Unexpected structured report'
+}
+$output = & $Executable --dataset $directory --until-hours 1 2>&1
+if ($LASTEXITCODE -ne 1) { throw 'Invalid horizon accepted' }
+Add-Content "$directory/resources.csv" '1,Medicine,50,100,0,0'
+$output = & $Executable --dataset $directory 2>&1
+if ($LASTEXITCODE -ne 1 -or ($output -join "`n") -notmatch 'Duplicate planet/resource row') {
+    throw 'Duplicate stock accepted'
+}
+$reactiveExample = Join-Path (Split-Path $PSScriptRoot) 'examples/reactive-supply'
+$output = & $Executable --dataset $reactiveExample --until-hours 60 --react-to-events --summary --report "$directory/reactive.csv" 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Reactive CLI failed: $output" }
+$report = Import-Csv "$directory/reactive.csv"
+if ($report.completed -ne 1 -or $report.unmet_consumption -ne 0 -or
+    $report.response_missions -ne 1 -or $report.response_attempts -ne 2) {
+    throw 'Reactive report does not match execution'
+}
+$output = & $Executable --dataset $reactiveExample --react-to-events 2>&1
+if ($LASTEXITCODE -ne 1) { throw 'Reactive mode accepted missing horizon' }
+Write-Output "Dataset integration checks passed. Fixtures: $directory"
+$constructionExample = Join-Path (Split-Path $PSScriptRoot) 'examples/construction'
+foreach ($budget in @(0,20)) {
+    $output = & $Executable --dataset $constructionExample --until-hours 48 --construction-budget $budget --summary --report "$directory/construction-$budget.csv" 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Construction CLI failed: $output" }
+    $report = Import-Csv "$directory/construction-$budget.csv"
+    if ($budget -eq 0) {
+        if ($report.unmet_consumption -ne 10 -or $report.facility_count -ne 0) { throw 'Construction baseline incorrect' }
+    } elseif ($report.unmet_consumption -ne 0 -or $report.facility_count -ne 1 -or $report.construction_cost -ne 20 -or $report.completed_facilities -ne 1) {
+        throw 'Construction budget or completion report incorrect'
+    }
+}
+Write-Output 'Construction CLI checks passed'
+$output = & $Executable --dataset $reactiveExample --until-hours 60 --react-to-events --summary --report "$directory/transport.csv" 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Transport report failed: $output" }
+$report = Import-Csv "$directory/transport.csv"
+if ($report.distance_travelled -ne 10 -or $report.flight_hours -ne 2 -or $report.transportation_cost -ne 0 -or $report.accumulated_risk -ne 0) {
+    throw 'Transport report does not match reactive trip'
+}
+Write-Output 'Transport report checks passed'

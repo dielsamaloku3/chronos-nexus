@@ -1,0 +1,4 @@
+id,planet,type,cost,construction_days,resource,production_gain,population_gain,energy_gain,strategic_gain
+1,1,Farm,20,1,Food,20,5,3,2
+2,1,AdvancedFarm,100,1,Food,100,0,0,0
+3,1,SlowFarm,10,3,Food,200,0,0,0

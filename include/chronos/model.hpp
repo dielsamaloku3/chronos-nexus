@@ -84,6 +84,7 @@ struct FacilityOption {
     double populationImpact{};
     double energyImpact{};
     double strategicValue{};
+    ResourceType resource{ResourceType::Food}; // Production gained per day.
 };
 
 struct RouteWeights {

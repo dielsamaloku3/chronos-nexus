@@ -1,0 +1,3 @@
+id,name,population,strategic_importance,food,storage,production_per_day,consumption_per_day
+1,Donor,1000,1,1000,2000,0,0
+2,Haven,1000,10,24,100,24,24

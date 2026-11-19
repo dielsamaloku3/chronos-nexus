@@ -1,5 +1,6 @@
 #pragma once
 #include "chronos/galaxy.hpp"
+#include "chronos/resource_event.hpp"
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -13,6 +14,8 @@ struct Dataset {
     Galaxy galaxy;
     std::vector<Spacecraft> ships;
     std::vector<Mission> missions;
+    std::vector<ResourceEvent> events;
+    std::vector<FacilityOption> facilities;
 };
 
 namespace csv {
@@ -152,6 +155,65 @@ inline Dataset loadDataset(const std::filesystem::path& directory) {
                 throw std::runtime_error("Duplicate mission or unknown endpoint");
             data.missions.push_back(mission);
         });
+    if (std::filesystem::exists(directory / "resources.csv")) {
+        std::unordered_map<Id, std::unordered_set<ResourceType>> seen;
+        read(directory / "resources.csv",
+            "planet,resource,stored,capacity,production_per_day,consumption_per_day",
+            [&](const auto& row) {
+                const Id planet = integer(row[0]);
+                const ResourceType type = resource(row[1]);
+                if (!seen[planet].insert(type).second)
+                    throw std::runtime_error("Duplicate planet/resource row");
+                ResourceStock stock{number(row[2]), number(row[3]), number(row[4]), number(row[5])};
+                if (!data.galaxy.setResourceStock(planet, type, stock))
+                    throw std::runtime_error("Unknown planet or invalid resource stock");
+            });
+    }
+    if (std::filesystem::exists(directory / "facilities.csv")) {
+        std::unordered_set<Id> facilityIds;
+        read(directory / "facilities.csv",
+            "id,planet,type,cost,construction_days,resource,production_gain,population_gain,energy_gain,strategic_gain",
+            [&](const auto& row) {
+                FacilityOption facility;
+                facility.id = integer(row[0]);
+                facility.planet = integer(row[1]);
+                facility.type = row[2];
+                facility.constructionCost = integer(row[3]);
+                facility.constructionDays = integer(row[4]);
+                facility.resource = resource(row[5]);
+                facility.resourceImpact = number(row[6]);
+                const auto population = integer(row[7]);
+                if (population > 9007199254740991ULL)
+                    throw std::runtime_error("Population gain exceeds exact integer range");
+                facility.populationImpact = static_cast<double>(population);
+                facility.energyImpact = number(row[8]);
+                facility.strategicValue = number(row[9]);
+                const auto* planet = data.galaxy.findPlanet(facility.planet);
+                if (!facilityIds.insert(facility.id).second || !planet ||
+                    (facility.resourceImpact > 0 && !planet->resources.contains(facility.resource)) ||
+                    (facility.energyImpact > 0 && !planet->resources.contains(ResourceType::Energy)))
+                    throw std::runtime_error("Duplicate facility or missing target resource storage");
+                data.facilities.push_back(facility);
+            });
+    }
+    if (std::filesystem::exists(directory / "events.csv")) {
+        read(directory / "events.csv", "time_hours,type,planet,resource,value",
+            [&](const auto& row) {
+                ResourceEvent event;
+                event.time = number(row[0]);
+                if (row[1] == "set_production") event.type = ResourceEventType::SetProduction;
+                else if (row[1] == "set_consumption") event.type = ResourceEventType::SetConsumption;
+                else if (row[1] == "scale_production") event.type = ResourceEventType::ScaleProduction;
+                else throw std::runtime_error("Unknown event type: " + row[1]);
+                event.planet = integer(row[2]);
+                event.resource = resource(row[3]);
+                event.value = number(row[4]);
+                const auto* planet = data.galaxy.findPlanet(event.planet);
+                if (!planet || !planet->resources.contains(event.resource))
+                    throw std::runtime_error("Event refers to unknown planet or resource stock");
+                data.events.push_back(event);
+            });
+    }
     return data;
 }
 } // namespace chronos

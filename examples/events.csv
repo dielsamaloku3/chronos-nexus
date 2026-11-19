@@ -1,0 +1,3 @@
+time_hours,type,planet,resource,value
+12,scale_production,1,Food,0.4
+24,set_consumption,1,Food,180

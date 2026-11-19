@@ -36,6 +36,17 @@ bool Galaxy::addPlanet(Planet planet) {
     return true;
 }
 
+bool Galaxy::setResourceStock(Id planet, ResourceType resource, ResourceStock stock) {
+    const auto location = planets_.find(planet);
+    if (location == planets_.end()) return false;
+    for (const double value : {stock.stored, stock.capacity,
+        stock.productionPerDay, stock.consumptionPerDay})
+        if (!std::isfinite(value) || value < 0) return false;
+    if (stock.stored > stock.capacity) return false;
+    location->second.resources[resource] = stock;
+    return true;
+}
+
 bool Galaxy::addRoute(Route route) {
     if (routes_.contains(route.id) || !planets_.contains(route.from) ||
         !planets_.contains(route.to) || !validRoute(route)) return false;

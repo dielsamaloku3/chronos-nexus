@@ -18,6 +18,7 @@ class Galaxy {
 public:
     bool addPlanet(Planet planet);
     bool addRoute(Route route);
+    bool setResourceStock(Id planet, ResourceType resource, ResourceStock stock);
     bool setRouteAvailability(Id routeId, bool available);
     bool updateRoute(Id routeId, const Route& replacement);
 

@@ -1,0 +1,2 @@
+planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates
+2,1,2,0,0,0,0,0,0,0,24,0,0,2,60,4,0,0,0,1.9314,0,0.021999999999999999,0.0223,1.9757,0,0,0,0,0

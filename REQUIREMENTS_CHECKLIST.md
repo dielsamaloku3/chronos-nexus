@@ -5,6 +5,10 @@ A requirement is complete only when its implementation, relevant tests, and
 report evidence have been verified. Partial demos do not establish full coverage.
 All boxes below remain open until the complete requirement has been audited.
 
+Verified measurements are maintained in docs/experiments/2026-11-19. The 19 November update adds lazy stock advancement,
+per-mission route caching, multiple resource CSV input, a common simulation horizon,
+structured reports, and seven passing test groups. Full requirement audit remains pending.
+
 ## Core requirements
 
 - [ ] 1. Large weighted dynamic graph with efficient storage and updates.
@@ -121,3 +125,14 @@ All boxes below remain open until the complete requirement has been audited.
 - [ ] Reproducible experimental evaluation and results.
 - [ ] Final audit of every requirement and evidence.
 - [ ] Git author name dielsamaloku3; preserve user's configured email.
+
+Construction integration evidence (partial requirement coverage): optional facilities
+CSV, integer budget selection, completion events and production/population/strategic
+updates are implemented. See tests/construction_test.cpp, Test-Dataset.ps1 and
+examples/construction. Material costs, maintenance and calibrated utility remain
+open; these checks do not mark the full development requirement complete.
+
+Executed transport metrics: distance, flight hours, operating transportation cost
+and additive route risk now appear in CLI/CSV. Fleet tests cover failed departure,
+failed pickup and speed scaling; dataset tests cover reactive-trip reporting.
+Full score, population survival, peak memory and hard budgets remain outstanding.

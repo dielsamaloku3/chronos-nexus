@@ -29,6 +29,7 @@ struct MissionSchedule {
     std::vector<Id> unscheduledMissionIds;
     std::uint64_t candidateAssignmentsChecked{};
     std::uint64_t routeNodesExplored{};
+    std::uint64_t routeCacheHits{};
 };
 
 struct MissionRouteProfiles {
@@ -69,7 +70,8 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
     const Galaxy& galaxy, std::vector<Spacecraft> spacecraft,
     std::vector<Mission> missions, TimePoint now,
     const MissionRouteProfiles& profiles = {},
-    const std::vector<ScheduledMission>& retained = {}, bool preserveMissionOrder = false) {
+    const std::vector<ScheduledMission>& retained = {}, bool preserveMissionOrder = false,
+    bool cacheDeliveryRoutes = true) {
     MissionSchedule result;
     if (!std::isfinite(now))
         throw std::invalid_argument("Current time must be finite");
@@ -87,12 +89,12 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         }
     }
     missions = std::move(validMissions);
-    if (preserveMissionOrder) {
-        // Caller supplies a documented alternative scheduling priority.
-    } else if (missions.size() <= 32)
-        insertionSortMissionsByDeadline(missions);
-    else
-        mergeSortMissionsByDeadline(missions);
+    if (!preserveMissionOrder) {
+        if (missions.size() <= 32)
+            insertionSortMissionsByDeadline(missions);
+        else
+            mergeSortMissionsByDeadline(missions);
+    }
 
     std::unordered_map<Id, double> remainingRouteCapacity;
     for (const Id planetId : galaxy.planetIds()) {
@@ -119,6 +121,9 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
         TimePoint chosenArrival{};
         double chosenReliability{};
         double bestCost = std::numeric_limits<double>::infinity();
+        // Capacity and mission weights stay fixed while considering this mission.
+        // Clear the cache before the next mission reserves any additional cargo.
+        std::unordered_map<double, RouteSearchResult> deliveryRoutesBySpeed;
 
         for (std::size_t i = 0; i < spacecraft.size(); ++i) {
             ++result.candidateAssignmentsChecked;
@@ -140,10 +145,17 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
                 ship.location, mission.origin, weights);
             result.routeNodesExplored += approachResult.nodesExplored;
             if (!approachResult.plan) continue;
-            const auto deliveryResult = galaxy.shortestRoute(
-                mission.origin, mission.destination, weights,
-                &remainingRouteCapacity, mission.cargoAmount);
-            result.routeNodesExplored += deliveryResult.nodesExplored;
+            auto cached = deliveryRoutesBySpeed.find(ship.speed);
+            if (!cacheDeliveryRoutes || cached == deliveryRoutesBySpeed.end()) {
+                auto route = galaxy.shortestRoute(
+                    mission.origin, mission.destination, weights,
+                    &remainingRouteCapacity, mission.cargoAmount);
+                result.routeNodesExplored += route.nodesExplored;
+                cached = deliveryRoutesBySpeed.insert_or_assign(ship.speed, std::move(route)).first;
+            } else {
+                ++result.routeCacheHits;
+            }
+            const auto& deliveryResult = cached->second;
             if (!deliveryResult.plan) continue;
 
             const RoutePlan& approach = *approachResult.plan;
