@@ -459,3 +459,16 @@ API calls without a fleet do not infer travel metrics. Fleet regression tests
 check successful travel, rejected departures, failed pickup and speed changes.
 These metrics do not yet constitute the full required CivilizationScore or
 population-survival model.
+
+## Kaggle network integration
+
+A reproducible OpenFlights route-network scenario from Kaggle is included in
+[datasets/kaggle-openflights](datasets/kaggle-openflights/README.md), with source,
+license, transformation rules and original airport mapping. Run it with
+`--dataset ./datasets/kaggle-openflights --until-hours 240 --summary`.
+It contains 100 locations, 3,940 observed directed connections, 10 simulated ships
+and 50 simulated missions. All operational weights/resources are fictional.
+The import script cleans invalid endpoints and parallel duplicates, records a
+checksum and deterministically selects the subgraph. The import regression test
+covers cleaning, repeatability and compatibility with the C++ application.
+This supplements rather than replaces the prescribed benchmark sizes.

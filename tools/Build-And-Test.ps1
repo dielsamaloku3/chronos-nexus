@@ -21,5 +21,6 @@ if (!$SkipTests) {
     }
     & "$projectDirectory/tests/Test-Forecast.ps1" -Executable $program
     & "$projectDirectory/tests/Test-Dataset.ps1" -Executable $program
+    & "$projectDirectory/tests/Test-KaggleImport.ps1" -Executable $program
 }
 Write-Output "Built $program"

@@ -1,0 +1,12 @@
+import {writeFile, mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+const directory=process.argv[2];
+if(!directory) throw new Error('Usage: node tools/Download-KaggleRoutes.mjs OUTPUT_DIRECTORY');
+const url='https://www.kaggle.com/api/v1/datasets/download/open-flights/flight-route-database';
+const response=await fetch(url);
+if(!response.ok) throw new Error(`Kaggle download failed: HTTP ${response.status}`);
+const bytes=Buffer.from(await response.arrayBuffer());
+if(bytes[0]!==0x50 || bytes[1]!==0x4b) throw new Error('Kaggle did not return a ZIP archive');
+await mkdir(directory,{recursive:true});
+await writeFile(join(directory,'routes.zip'),bytes);
+console.log(`Downloaded ${bytes.length} bytes to ${join(directory,'routes.zip')}`);
