@@ -5,7 +5,7 @@ A requirement is complete only when its implementation, relevant tests, and
 report evidence have been verified. Partial demos do not establish full coverage.
 All boxes below remain open until the complete requirement has been audited.
 
-Verified measurements are maintained in docs/experiments/2026-11-19. The 19 November update adds lazy stock advancement,
+Verified measurements are maintained in docs/experiments. The 19 November update adds lazy stock advancement,
 per-mission route caching, multiple resource CSV input, a common simulation horizon,
 structured reports, and seven passing test groups. Full requirement audit remains pending.
 
