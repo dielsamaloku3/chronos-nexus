@@ -12,7 +12,7 @@ $program = Join-Path $BuildDirectory 'chronos_nexus.exe'
 & $Compiler @common "$projectDirectory/src/main.cpp" "$projectDirectory/src/galaxy.cpp" "$projectDirectory/src/optimization.cpp" -o $program
 if ($LASTEXITCODE -ne 0) { throw 'Application build failed' }
 if (!$SkipTests) {
-    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction')) {
+    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event')) {
         $test = Join-Path $BuildDirectory "$name-test.exe"
         & $Compiler @common "$projectDirectory/tests/${name}_test.cpp" "$projectDirectory/src/galaxy.cpp" "$projectDirectory/src/optimization.cpp" -o $test
         if ($LASTEXITCODE -ne 0) { throw "$name build failed" }

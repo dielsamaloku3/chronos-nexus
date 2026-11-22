@@ -73,3 +73,28 @@ if ($report.distance_travelled -ne 10 -or $report.flight_hours -ne 2 -or $report
     throw 'Transport report does not match reactive trip'
 }
 Write-Output 'Transport report checks passed'
+foreach($planner in @('greedy','hybrid','auto')) {
+    $output=& $Executable --dataset $reactiveExample --until-hours 60 --planner $planner --search-evaluations 2 --summary --report "$directory/planner-$planner.csv" 2>&1
+    if($LASTEXITCODE -ne 0){throw "Planner CLI failed: $output"}
+    $r=Import-Csv "$directory/planner-$planner.csv"
+    if([double]$r.peak_memory_bytes -le 0){throw 'Missing peak memory'}
+    if($planner -ne 'greedy' -and $r.search_evaluations -ne 1){throw 'Empty mission hybrid should evaluate once'}
+}
+$output=& $Executable --dataset $reactiveExample --planner hybrid --summary 2>&1
+if($LASTEXITCODE -ne 1){throw 'Hybrid accepted missing horizon'}
+$output=& $Executable --dataset $reactiveExample --planner invalid --summary 2>&1
+if($LASTEXITCODE -ne 1){throw 'Invalid planner accepted'}
+Write-Output 'Planner CLI checks passed'
+$routeExample=Join-Path (Split-Path $PSScriptRoot) 'examples/route-repair'
+$output=& $Executable --dataset $routeExample --until-hours 24 --summary --report "$directory/route-repair.csv" 2>&1
+if($LASTEXITCODE -ne 0){throw "Route repair CLI failed: $output"}
+$r=Import-Csv "$directory/route-repair.csv"
+if($r.completed -ne 1 -or $r.repaired_assignments -ne 1 -or $r.invalidated_plans -ne 1 -or $r.fuel -ne 2){throw 'Route repair report incorrect'}
+$output=& $Executable --dataset $routeExample --until-hours 24 --max-candidates 0 --summary --report "$directory/limited.csv" 2>&1
+if($LASTEXITCODE -ne 0){throw "Budget CLI failed: $output"}
+$r=Import-Csv "$directory/limited.csv"
+if($r.assigned -ne 0 -or $r.budget_stop -ne 'candidates'){throw 'Candidate budget ignored'}
+$output=& $Executable --dataset $constructionExample --until-hours 48 --uncertainty-samples 3 --uncertainty-report "$directory/stress.csv" --summary 2>&1
+if($LASTEXITCODE -ne 0){throw "Uncertainty CLI failed: $output"}
+if(@(Import-Csv "$directory/stress.csv").Count -ne 3){throw 'Uncertainty sample count wrong'}
+Write-Output 'Route repair, budget and uncertainty CLI checks passed'

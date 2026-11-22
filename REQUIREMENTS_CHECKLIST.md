@@ -3,11 +3,11 @@
 Source: professor's full problem description supplied in this conversation.
 A requirement is complete only when its implementation, relevant tests, and
 report evidence have been verified. Partial demos do not establish full coverage.
-All boxes below remain open until the complete requirement has been audited.
+Unchecked boxes include partial implementations; the evidence audit at the end distinguishes them.
 
 Verified measurements are maintained in docs/experiments. The 19 November update adds lazy stock advancement,
 per-mission route caching, multiple resource CSV input, a common simulation horizon,
-structured reports, and seven passing test groups. Full requirement audit remains pending.
+structured reports and automated tests. The 22 November evidence audit below supersedes the initial status.
 
 ## Core requirements
 
@@ -135,4 +135,39 @@ open; these checks do not mark the full development requirement complete.
 Executed transport metrics: distance, flight hours, operating transportation cost
 and additive route risk now appear in CLI/CSV. Fleet tests cover failed departure,
 failed pickup and speed scaling; dataset tests cover reactive-trip reporting.
-Full score, population survival, peak memory and hard budgets remain outstanding.
+Full score, population survival and end-to-end hard budgets remain outstanding. Peak resident memory is now measured.
+
+## Evidence audit — 22 November
+
+Status is deliberately conservative: tests of a component do not prove the whole
+integrated requirement. No numerical completion percentage is asserted.
+
+| Requirement | Evidence now available | Remaining qualification |
+|---|---|---|
+| 1 Dynamic weighted graph | Directed adjacency, route versions; bounded runs through 1M edges | More topology distributions |
+| 2 Full entities | Planet/resource/route/fleet/mission/facility models | Colony/station distinctions, capabilities and metadata input |
+| 3 Routing | Weighted Dijkstra, residual-capacity filtering, cached delivery routes | Alternative feasible paths after reliability/fuel rejection |
+| 4 Multiple objectives | Mission-specific distance/fuel/time/risk/reliability weights | Sensitivity and Pareto tradeoffs |
+| 5 Resource allocation | Min-cost flow, shortage forecasts, actual pickups/deliveries | Full joint allocation with fleet optimization |
+| 6 Scheduling | Greedy and hybrid, fuel/capacity/availability/deadline tests | Broader capability and adversarial cases |
+| 7 Construction | Exact knapsack and bounded-space 1/2 approximation; timed completion | Calibrated civilization utility |
+| 8 Dynamic changes | Timed route block/restore/risk and resource events | New colony, population, emergency mission and timed ship-event integration |
+| 9 Invalidation | Route dependency index, cascading ship commitments | Dependencies for every remaining event family |
+| 10 Local repair | Preserve unaffected commitments; cancel generations; repair affected missions | Busy-ship insertion and retry on restoration |
+| 11 Prediction | Stock depletion, proactive dispatch, pending delivery-aware response | Multiple simultaneous supplemental shipments and failed incoming promises |
+| 12 Uncertainty | Seeded outages, ship failure, travel-delay replay; reliability constraints | Calibration and optimizing expected/worst-case performance |
+| 13 Different techniques | Dijkstra, min-cost flow, DP, greedy, BFS, local search | Core implementations exist; student explanation remains essential |
+| 14 Modified algorithm | Shortage urgency repair and reverse-BFS nearby-ship candidate restriction | Additional topology/seed ablation, no universal novelty claim |
+| 15 Analysis | Complexity, invariants, knapsack guarantee and hybrid monotonicity in README | Complete final cross-check for every module |
+| 16 Scaling | Repeated bounded-budget runs on all four required dimensions | More seeds, hidden-data validation |
+| 17 Reduction | Route caching, duplicate permutations, nearby-ship restriction, exact DP cap | Full search-space denominator is not defined; no fabricated reduction percentage |
+| 18 Budgets | Exact queue-pop/candidate caps; cooperative time/memory stopping; peak memory | Hard process-wide limits including loading/execution/event repair |
+
+Advanced challenges: hybrid construction/local search/feasibility repair and
+rule-based method selection are implemented. They are not a globally optimal or
+learned optimizer. Experiments compare quality, runtime and peak memory; full
+convergence analysis and generalization remain open.
+
+Highest-priority remaining deliverables: complete CivilizationScore and population
+survival semantics; remaining timed event families; end-to-end budget enforcement;
+expanded input schema; broader experiments, report review and presentation practice.

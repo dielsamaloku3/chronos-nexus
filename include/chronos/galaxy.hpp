@@ -1,6 +1,7 @@
 #pragma once
 
 #include "chronos/model.hpp"
+#include "chronos/search_budget.hpp"
 
 #include <functional>
 #include <queue>
@@ -35,7 +36,7 @@ public:
     [[nodiscard]] RouteSearchResult shortestRoute(
         Id source, Id destination, const RouteWeights& weights,
         const std::unordered_map<Id, double>* remainingCapacity = nullptr,
-        double requiredCapacity = 0.0) const;
+        double requiredCapacity = 0.0, SearchBudget* budget = nullptr) const;
 
 private:
     std::unordered_map<Id, Planet> planets_;

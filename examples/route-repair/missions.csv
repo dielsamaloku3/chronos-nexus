@@ -1,0 +1,2 @@
+id,origin,destination,cargo_type,amount,deadline_hours,priority,importance,required_reliability
+1,1,2,Food,10,10,1,1,0

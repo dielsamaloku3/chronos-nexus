@@ -1,6 +1,7 @@
 #pragma once
 #include "chronos/galaxy.hpp"
 #include "chronos/resource_event.hpp"
+#include "chronos/timed_route_event.hpp"
 #include <charconv>
 #include <cmath>
 #include <filesystem>
@@ -16,6 +17,7 @@ struct Dataset {
     std::vector<Mission> missions;
     std::vector<ResourceEvent> events;
     std::vector<FacilityOption> facilities;
+    std::vector<TimedRouteEvent> routeEvents;
 };
 
 namespace csv {
@@ -213,6 +215,19 @@ inline Dataset loadDataset(const std::filesystem::path& directory) {
                     throw std::runtime_error("Event refers to unknown planet or resource stock");
                 data.events.push_back(event);
             });
+    }
+    if (std::filesystem::exists(directory / "route-events.csv")) {
+        read(directory / "route-events.csv","time_hours,type,route,value",[&](const auto& row) {
+            TimedRouteEvent event;
+            event.time=number(row[0]); event.change.routeId=integer(row[2]);
+            event.change.newRisk=probability(row[3]);
+            if(row[1]=="block") event.change.type=RouteEventType::BlockRoute;
+            else if(row[1]=="restore") event.change.type=RouteEventType::RestoreRoute;
+            else if(row[1]=="risk") event.change.type=RouteEventType::ChangeRouteRisk;
+            else throw std::invalid_argument("Unknown route event type");
+            if(!data.galaxy.findRoute(event.change.routeId)) throw std::invalid_argument("Unknown event route");
+            data.routeEvents.push_back(event);
+        });
     }
     return data;
 }

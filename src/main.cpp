@@ -1,3 +1,6 @@
+#include "chronos/uncertainty.hpp"
+#include "chronos/hybrid_planner.hpp"
+#include "chronos/process_metrics.hpp"
 #include "chronos/urgent_replanning.hpp"
 #include "chronos/delivery_execution.hpp"
 #include "chronos/dataset.hpp"
@@ -67,6 +70,15 @@ int main(int argc, char** argv) {
             std::optional<double> forecastDays;
             std::optional<double> untilHours;
             std::optional<std::uint64_t> constructionBudget;
+            std::size_t candidateShips=0;
+            std::size_t uncertaintySamples=0;
+            double maxDelay=0.5;
+            std::string uncertaintyReport;
+            std::string planner = "greedy";
+            chronos::HybridOptions hybridOptions;
+            chronos::SearchBudget planningBudget;
+            std::optional<double> plannerMilliseconds;
+            bool hasPlanningBudget=false;
             bool summaryOnly = false;
             bool reactToEvents = false;
             bool cacheDeliveryRoutes = true;
@@ -88,10 +100,47 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (option != "--dataset" && option != "--forecast-days" &&
-                    option != "--until-hours" && option != "--report" && option != "--construction-budget")
+                    option != "--until-hours" && option != "--report" && option != "--construction-budget" && option != "--planner" && option != "--search-evaluations" && option != "--search-ms" && option != "--seed" && option != "--max-search-nodes" && option != "--max-candidates" && option != "--planner-ms" && option != "--memory-mb" && option != "--uncertainty-samples" && option != "--max-delay-fraction" && option != "--uncertainty-report" && option != "--candidate-ships")
                     throw std::invalid_argument("Unknown option: " + option);
                 if (++index == argc) throw std::invalid_argument("Missing value for " + option);
                 if (option == "--dataset") datasetDirectory = argv[index];
+                else if (option == "--candidate-ships") {
+                    candidateShips=chronos::csv::integer(argv[index]);
+                    if(candidateShips>10000) throw std::invalid_argument("Candidate ships must be at most 10000");
+                }
+                else if (option == "--uncertainty-samples") {
+                    uncertaintySamples=chronos::csv::integer(argv[index]);
+                    if(uncertaintySamples>1000) throw std::invalid_argument("At most 1000 uncertainty samples");
+                }
+                else if (option == "--max-delay-fraction") {
+                    maxDelay=chronos::csv::number(argv[index]);
+                    if(maxDelay>10) throw std::invalid_argument("Delay fraction must not exceed 10");
+                }
+                else if (option == "--uncertainty-report") uncertaintyReport=argv[index];
+                else if (option == "--max-search-nodes") { planningBudget.maxNodes=chronos::csv::integer(argv[index]); hasPlanningBudget=true; }
+                else if (option == "--max-candidates") { planningBudget.maxCandidates=chronos::csv::integer(argv[index]); hasPlanningBudget=true; }
+                else if (option == "--planner-ms") {
+                    plannerMilliseconds=chronos::csv::number(argv[index]);
+                    if (*plannerMilliseconds > 86400000) throw std::invalid_argument("Planner milliseconds must not exceed one day");
+                    hasPlanningBudget=true;
+                }
+                else if (option == "--memory-mb") {
+                    const auto mb=chronos::csv::integer(argv[index]);
+                    if(mb>UINT64_MAX/(1024*1024)) throw std::invalid_argument("Memory limit overflow");
+                    planningBudget.memoryBytes=mb*1024*1024; hasPlanningBudget=true;
+                }
+                else if (option == "--planner") planner = argv[index];
+                else if (option == "--search-evaluations") {
+                    const auto count = chronos::csv::integer(argv[index]);
+                    if (count == 0 || count > 1000) throw std::invalid_argument("Search evaluations must be in [1,1000]");
+                    hybridOptions.evaluations = static_cast<std::size_t>(count);
+                }
+                else if (option == "--search-ms") hybridOptions.milliseconds = chronos::csv::number(argv[index]);
+                else if (option == "--seed") {
+                    const auto seed = chronos::csv::integer(argv[index]);
+                    if (seed > UINT32_MAX) throw std::invalid_argument("Seed exceeds uint32");
+                    hybridOptions.seed = static_cast<std::uint32_t>(seed);
+                }
                 else if (option == "--report") reportPath = argv[index];
                 else if (option == "--construction-budget") constructionBudget = chronos::csv::integer(argv[index]);
                 else if (option == "--forecast-days") forecastDays = chronos::csv::number(argv[index]);
@@ -101,6 +150,12 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("Use --dataset DIRECTORY [--forecast-days DAYS] [--until-hours HOURS] [--summary] [--report FILE] [--no-route-cache] [--react-to-events] [--construction-budget AMOUNT]");
             if (reactToEvents && !untilHours)
                 throw std::invalid_argument("--react-to-events requires --until-hours");
+            if (planner != "greedy" && planner != "hybrid" && planner != "auto")
+                throw std::invalid_argument("Planner must be greedy, hybrid or auto");
+            if(uncertaintySamples && !untilHours) throw std::invalid_argument("Uncertainty tests require --until-hours");
+            if(!uncertaintyReport.empty() && !uncertaintySamples) throw std::invalid_argument("Uncertainty report requires positive sample count");
+            if (planner != "greedy" && !untilHours)
+                throw std::invalid_argument("Hybrid/auto planning requires --until-hours");
             const auto start = std::chrono::steady_clock::now();
             auto data = chronos::loadDataset(datasetDirectory);
             const auto loaded = std::chrono::steady_clock::now();
@@ -112,7 +167,7 @@ int main(int argc, char** argv) {
                     if (!untilHours || static_cast<double>(facility.constructionDays)*24 <= *untilHours)
                         eligibleFacilities.push_back(facility);
                 if (!eligibleFacilities.empty()) {
-                    development = chronos::planDevelopment(eligibleFacilities,*constructionBudget);
+                    development = chronos::planDevelopmentAdaptive(eligibleFacilities,*constructionBudget);
                     const std::unordered_set<chronos::Id> selected(
                         development.selection.facilityIds.begin(),development.selection.facilityIds.end());
                     for (const auto& facility : eligibleFacilities)
@@ -131,14 +186,58 @@ int main(int argc, char** argv) {
                     data.galaxy, forecasts, data.ships, 0.0, data.missions);
             }
             const auto predicted = std::chrono::steady_clock::now();
-            const auto schedule = chronos::scheduleMissionsGreedy(
-                data.galaxy, data.ships, data.missions, 0.0, {}, {}, false, cacheDeliveryRoutes);
+            // Auto is a documented rule-based selector, not a learned optimizer.
+            if (planner == "auto") {
+                const bool small=data.missions.size()<=200 && data.galaxy.routeCount()<=20000;
+                if(!small && !seen.contains("--candidate-ships")) candidateShips=8;
+                planner=small && hybridOptions.milliseconds>0 ? "hybrid" : "greedy";
+            }
+            if(plannerMilliseconds) planningBudget.deadline=std::chrono::steady_clock::now()+
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double,std::milli>(*plannerMilliseconds));
+            auto* budget=hasPlanningBudget ? &planningBudget : nullptr;
+            chronos::HybridResult search;
+            chronos::MissionSchedule schedule;
+            if (planner == "hybrid") {
+                search = chronos::planHybrid(data.galaxy,data.ships,data.missions,*untilHours,
+                    hybridOptions,cacheDeliveryRoutes,selectedFacilities,budget,candidateShips);
+                schedule = std::move(search.schedule);
+            } else {
+                auto boundedMissions = data.missions;
+                if (untilHours) for (auto& mission : boundedMissions)
+                    mission.deadline = std::min(mission.deadline,*untilHours);
+                schedule = chronos::scheduleMissionsGreedy(data.galaxy,data.ships,boundedMissions,
+                    0.0,{}, {},false,cacheDeliveryRoutes,budget,candidateShips);
+            }
             const auto scheduled = std::chrono::steady_clock::now();
             const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule, &data.ships, data.events, untilHours,
-                chronos::ResponseOptions{reactToEvents,forecastDays.value_or(5.0),{}},selectedFacilities);
+                chronos::ResponseOptions{reactToEvents,forecastDays.value_or(5.0),{}},selectedFacilities,data.routeEvents);
+            auto evaluatedMissions = data.missions;
+            evaluatedMissions.insert(evaluatedMissions.end(),deliveries.responseMissions.begin(),deliveries.responseMissions.end());
+            const auto quality = chronos::evaluatePlan(evaluatedMissions,deliveries);
+            const auto executed=std::chrono::steady_clock::now();
+            chronos::UncertaintyResult stress;
+            if(uncertaintySamples) {
+                stress=chronos::stressTestPlan(data.galaxy,data.ships,data.missions,schedule,
+                    *untilHours,uncertaintySamples,maxDelay,hybridOptions.seed,data.events,selectedFacilities,data.routeEvents);
+                std::cout << "Uncertainty: samples " << stress.samples.size() << " | mean score "
+                          << stress.meanScore << " | worst score " << stress.worstScore
+                          << " | common horizon " << stress.commonHorizon << '\n';
+                if(!uncertaintyReport.empty()) {
+                    std::ofstream out(uncertaintyReport);
+                    if(!out) throw std::runtime_error("Cannot write uncertainty report");
+                    out << "sample,score,completed,failed,delivered,shortage,horizon\n" << std::setprecision(17);
+                    for(std::size_t i=0;i<stress.samples.size();++i) {
+                        const auto& row=stress.samples[i];
+                        out << i << ',' << row.score << ',' << row.completed << ',' << row.failed << ','
+                            << row.delivered << ',' << row.shortage << ',' << stress.commonHorizon << '\n';
+                    }
+                    out.flush(); if(!out) throw std::runtime_error("Uncertainty report write failed");
+                }
+            }
+            const auto peakMemory = chronos::peakResidentBytes();
             const auto finished = std::chrono::steady_clock::now();
             std::cout << "Construction: selected " << selectedFacilities.size()
-                      << " | cost " << development.selection.totalCost
+                      << " | method " << (development.approximate ? "density-half-approximation" : "exact-knapsack") << " | cost " << development.selection.totalCost
                       << " | completed " << deliveries.completedFacilities.size() << '\n';
             if (!summaryOnly)
                 for (const auto& facility : selectedFacilities)
@@ -163,6 +262,10 @@ int main(int argc, char** argv) {
                 responseSchedule.assignments = deliveries.responseAssignments;
                 printSchedule(responseSchedule);
                 printSchedule(schedule);
+                chronos::MissionSchedule repairs;
+                repairs.assignments=deliveries.repairedAssignments;
+                if(!repairs.assignments.empty()) std::cout << "Replacement assignments after route events:\n";
+                printSchedule(repairs);
                 for (const auto& initialShip : data.ships) {
                     const auto& finalShip = deliveries.spacecraft.at(initialShip.id);
                     std::cout << "Spacecraft " << finalShip.id << " | final planet "
@@ -176,13 +279,16 @@ int main(int argc, char** argv) {
                                   << reason->second << '\n';
                 }
             }
+            std::cout << "Planner: " << planner << " | evaluated plans: " << search.evaluations
+                      << " | planning score: " << quality.score
+                      << " | peak resident bytes: " << peakMemory << " | planning stop: " << (planningBudget.stopReason.empty() ? "complete" : planningBudget.stopReason) << '\n';
             std::cout << "Assigned: " << schedule.assignments.size() + deliveries.responseAssignments.size()
                       << " | unscheduled: " << schedule.unscheduledMissionIds.size()
                       << "\nLoad ms: " << std::chrono::duration<double, std::milli>(loaded - start).count()
                       << "\nConstruction planning ms: " << std::chrono::duration<double,std::milli>(constructionPlanned-loaded).count()
                       << "\nForecast ms: " << std::chrono::duration<double, std::milli>(predicted - constructionPlanned).count()
                       << "\nScheduling ms: " << std::chrono::duration<double, std::milli>(scheduled - predicted).count()
-                      << "\nInventory execution ms: " << std::chrono::duration<double, std::milli>(finished - scheduled).count()
+                      << "\nInventory execution ms: " << std::chrono::duration<double, std::milli>(executed - scheduled).count()
                       << "\nTotal compute ms: " << std::chrono::duration<double, std::milli>(finished - start).count()
                       << "\nNodes explored: " << schedule.routeNodesExplored
                       << "\nCandidates checked: " << schedule.candidateAssignmentsChecked
@@ -198,7 +304,7 @@ int main(int argc, char** argv) {
             if (!reportPath.empty()) {
                 std::ofstream report(reportPath);
                 if (!report) throw std::runtime_error("Cannot open report: " + reportPath);
-                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours\n";
+                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes\n";
                 report << std::setprecision(17)
                        << data.galaxy.planetCount() << ',' << data.galaxy.routeCount() << ','
                        << data.ships.size() << ',' << suppliedMissions << ','
@@ -212,7 +318,7 @@ int main(int argc, char** argv) {
                        << std::chrono::duration<double, std::milli>(loaded-start).count() << ','
                        << std::chrono::duration<double, std::milli>(predicted-constructionPlanned).count() << ','
                        << std::chrono::duration<double, std::milli>(scheduled-predicted).count() << ','
-                       << std::chrono::duration<double, std::milli>(finished-scheduled).count() << ','
+                       << std::chrono::duration<double, std::milli>(executed-scheduled).count() << ','
                                               << std::chrono::duration<double, std::milli>(finished-start).count() << ','
                        << deliveries.responseAttempts << ',' << deliveries.responseMissions.size() << ','
                        << deliveries.responseMilliseconds << ',' << deliveries.responseNodes << ','
@@ -220,7 +326,16 @@ int main(int argc, char** argv) {
                        << development.selection.totalCost << ',' << deliveries.completedFacilities.size() << ','
                        << std::chrono::duration<double,std::milli>(constructionPlanned-loaded).count() << ','
                        << deliveries.distanceTravelled << ',' << deliveries.transportationCost << ','
-                       << deliveries.accumulatedRisk << ',' << deliveries.flightHours << '\n';
+                       << deliveries.accumulatedRisk << ',' << deliveries.flightHours << ',' << quality.score << ','
+                       << peakMemory << ',' << search.evaluations << ',' << search.nodes << ','
+                       << search.candidates << ',' << search.duplicateOrdersSkipped << ','
+                       << search.timeLimitReached << ',' << search.baselineScore << ',' << search.bestScore << ','
+                       << planningBudget.nodes << ',' << planningBudget.candidates << ',' << planner << ','
+                       << (planningBudget.stopReason.empty() ? "complete" : planningBudget.stopReason) << ','
+                       << uncertaintySamples << ',' << stress.meanScore << ',' << stress.worstScore << ','
+                       << stress.scoreStdDev << ',' << std::chrono::duration<double,std::milli>(finished-executed).count() << ','
+                       << deliveries.invalidatedPlans << ',' << deliveries.repairedAssignments.size() << ','
+                       << deliveries.repairMilliseconds << ',' << deliveries.repairNodes << '\n';
                 report.flush();
                 if (!report) throw std::runtime_error("Failed writing report: " + reportPath);
             }

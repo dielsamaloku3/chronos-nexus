@@ -61,3 +61,66 @@ fixture to hour 60. One completed delivery traverses distance 10 in 2 flight
 hours, consumes 5 fuel units, and has zero operating cost and risk under the
 fixture inputs. This verifies report integration; fleet_test.cpp independently
 checks nonzero costs/risks and failed pickup accounting.
+
+## Bounded-search evaluation (22 November)
+
+These results supersede the earlier exploratory timings for the new methods.
+Windows; GCC 15.2.0, C++20, `-O2 -Wall -Wextra -Wpedantic`; CPU identifier
+`Intel64 Family 6 Model 142 Stepping 9, GenuineIntel`, 4 logical processors.
+Exact marketed CPU model and physical RAM were not queried successfully.
+PowerShell 7.6.9 / .NET 10.0.14. Processes ran sequentially after compilation;
+background OS activity was not controlled. Each method/size has three runs,
+including the first run, and tables use the median. Quality is deterministic for
+the fixed inputs and seed. These timings are observations, not complexity bounds.
+
+All methods receive 2,000,000 priority-queue/BFS pops and 10,000 ship-candidate
+checks, horizon 240 hours. Each size uses the prescribed V/E/M dimensions and the
+existing synthetic directed-ring-plus-offset topology. Source CSV checksums are
+in input-checksums.csv. Seed 42 reproduces the Small input under the stated runtime.
+Nearby limits candidates to eight ships using reverse BFS; baseline scans all.
+The node budget includes proximity-search work. Limits constrain initial planning,
+not CSV loading or execution. Stopping leaves partial schedules; zero completed
+missions means budget starvation, not infeasibility of the whole dataset.
+
+| Size | Method | Completed / missions | Median ms | Median peak MiB | Operational score |
+|---|---|---:|---:|---:|---:|
+| Small | All ships | 36 / 50 | 17.99 | 4.78 | 2.276 |
+| Small | Nearby 8 | 36 / 50 | 14.18 | 4.77 | 2.090 |
+| Small | Hybrid, 12 evaluations | 37 / 50 | 240.83 | 4.92 | 8.153 |
+| Medium | All ships | 19 / 500 | 835.98 | 7.21 | -42.691 |
+| Medium | Nearby 8 | 449 / 500 | 223.44 | 7.69 | 41.123 |
+| Large | All ships | 0 / 5,000 | 1143.02 | 29.48 | -40.759 |
+| Large | Nearby 8 | 1,142 / 5,000 | 710.33 | 30.85 | -20.322 |
+| Extreme | All ships | 0 / 50,000 | 3222.32 | 247.11 | -42.237 |
+| Extreme | Nearby 8 | 1,112 / 50,000 | 2739.51 | 254.29 | -41.990 |
+
+![Bounded search comparison](bounded-comparison.png)
+
+Nearby scheduling improves budget utilization strongly on this topology, but its
+Small score is slightly worse despite equal completions. The hybrid improves
+Small score at substantially higher runtime. Extreme nearby still completes only
+2.224% of input missions; this is NOT a solved full Extreme workload. The reverse
+index costs extra memory. Operational scores should be compared within the same
+dataset/horizon; their resource normalization is not a universal cross-size scale.
+No broad superiority claim follows from a single synthetic topology/seed.
+
+Uncertainty: 100 paired seeded scenarios on Small, 0..30% uniform route delays,
+independent route and ship outages using input reliabilities, common horizon 240.
+The initial plan is fixed before sampling. Greedy mean/worst score was
+-23.197 / -47.980; hybrid mean/worst was -17.242 / -42.171. See
+uncertainty-*-summary.csv and the per-sample CSVs. These are experimental assumed
+distributions, not calibrated confidence or guarantees about real failures.
+
+Reproduction, from repository root (generate the four dataset directories first):
+
+```powershell
+./tools/Run-Evaluation.ps1 -Executable ./build/chronos_nexus.exe -DatasetRoot ./work -OutputDirectory ./work/evaluation -Runs 3
+```
+
+The expected directories are work/dataset-small, work/dataset-medium,
+work/dataset-large and work/dataset-extreme; create each with New-Dataset.ps1 and
+its matching -Size and -OutputDirectory. Copy each resulting runs.csv to
+`docs/experiments/<size>-<method>.csv` to regenerate the figure with
+`python tools/Plot-Evaluation.py docs/experiments` (requires matplotlib).
+Future evaluation must add different graph families, seeds, adversarial cases,
+unseen-input validation and sensitivity to the explicit score weights.

@@ -20,7 +20,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test_name inventory fleet repair resource_event simulation reactive construction)
+    foreach(test_name inventory fleet repair resource_event simulation reactive construction hybrid uncertainty optimization route_event)
         add_executable(${test_name}_test tests/${test_name}_test.cpp src/galaxy.cpp src/optimization.cpp)
         target_include_directories(${test_name}_test PRIVATE include)
         add_test(NAME ${test_name} COMMAND ${test_name}_test)

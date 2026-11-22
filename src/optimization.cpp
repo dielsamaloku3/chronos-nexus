@@ -101,10 +101,20 @@ FacilitySelection chooseFacilities(const std::vector<FacilityOption>& facilities
                                    std::uint64_t budget) {
     if (facilities.size() != values.size())
         throw std::invalid_argument("Each facility needs one value");
+    std::uint64_t usefulBudget=0;
+    for(const auto& facility:facilities)
+        if(facility.constructionCost<=budget)
+            usefulBudget+=std::min(facility.constructionCost,budget-usefulBudget);
+    budget=std::min(budget,usefulBudget);
     if (budget > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max() - 1))
         throw std::length_error("Budget exceeds addressable DP table");
 
     const std::size_t capacity = static_cast<std::size_t>(budget);
+    // Refuse an impractical exact table before allocating it. The adaptive
+    // planner can instead use the bounded-space density heuristic.
+    const long double bytes=(static_cast<long double>(capacity)+1)*sizeof(double)+
+        static_cast<long double>(facilities.size())*((capacity/8)+1+sizeof(std::vector<bool>));
+    if(bytes>256.0L*1024*1024) throw std::length_error("Exact knapsack exceeds 256 MiB table budget");
     std::vector<double> best(capacity + 1, 0.0);
     std::vector<std::vector<bool>> take(facilities.size(),
                                        std::vector<bool>(capacity + 1, false));

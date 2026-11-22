@@ -62,7 +62,7 @@ Let `V` be planets, `E` routes, `M` missions, `S` spacecraft, `F` facilities, an
 | Facility knapsack DP | `O(F*B)` | `O(F*B)` | Exact for the 0/1 model and integer budget |
 | Event invalidation | `O(k)` average | `O(M + E)` | `k` planned missions use the changed route |
 
-The table gives theoretical bounds, not benchmark measurements. Measured initial results are recorded under docs/experiments. Peak memory and full-scale evaluation remain pending.
+The table gives theoretical bounds, not benchmark measurements. Measured initial results are recorded under docs/experiments. Peak memory is now measured; bounded-search evaluation covers all four prescribed sizes. See the evaluation section below.
 
 ## Build and run
 
@@ -78,16 +78,16 @@ The executable demonstrates graph traversal, route selection, resource forecasts
 
 ## Current limitations
 
-- The sample galaxy is small; no large or extreme dataset results are claimed yet.
+- The built-in demo is small. Separate bounded-search experiments include Large and Extreme; these are not unrestricted optimum solutions.
 - The mission and resource allocators are heuristics, not global optimizers.
 - Forecast-driven and manual missions share the scheduler's cargo capacity for the planning window. The standalone allocator remains available for comparison.
 - The scoring weights need calibration and justification.
-- Route block/restore/risk changes are demonstrated before departure; timed resource changes execute from CSV. Other dynamic event types remain pending.
-- Peak memory and full civilization score are not yet measured by the demo.
+- Timed route block/restore/risk and resource changes execute from CSV. Other dynamic event types remain pending.
+- Peak memory and an operational planning score are measured; the complete civilization score remains pending.
 
 ## Project requirements still to complete
 
-- Run repeatable simulation experiments at increasing dataset sizes.
+- Broaden repeated experiments beyond the current synthetic topology and seed.
 - Full event suite and simulation-time replanning.
 - Correctness arguments and detailed best/average/worst-case analysis for each component.
 - Experimental comparison of insertion sort vs merge sort and greedy choices on repeatable datasets.
@@ -106,7 +106,7 @@ From the project directory in PowerShell 7, run:
 .\tools\New-Dataset.ps1 -Size Small -Seed 42
 ```
 
-The presets are Small (100 planets, 500 routes, 50 missions), Medium (1,000 / 10,000 / 500), Large (10,000 / 100,000 / 5,000), and Extreme (100,000 / 1,000,000 / 50,000). Each writes four CSV files under datasets/<Size> by default. Pass -OutputDirectory to choose a different location. Route topology includes a directed ring so all planets are reachable. With the same PowerShell runtime and seed, the generated inputs can be reused for repeatable comparisons. The executable accepts these files through --dataset DIRECTORY. Full simulation benchmarks are pending. Facilities and dynamic events are also pending in the generator.
+The presets are Small (100 planets, 500 routes, 50 missions), Medium (1,000 / 10,000 / 500), Large (10,000 / 100,000 / 5,000), and Extreme (100,000 / 1,000,000 / 50,000). Each writes four CSV files under datasets/<Size> by default. Pass -OutputDirectory to choose a different location. Route topology includes a directed ring so all planets are reachable. With the same PowerShell runtime and seed, the generated inputs can be reused for repeatable comparisons. The executable accepts these files through --dataset DIRECTORY. Bounded-search benchmarks cover all four sizes. Facilities and dynamic events remain separate fixtures rather than generated random events.
 
 ## Run CSV datasets
 
@@ -472,3 +472,249 @@ The import script cleans invalid endpoints and parallel duplicates, records a
 checksum and deterministically selects the subgraph. The import regression test
 covers cleaning, repeatability and compatibility with the C++ application.
 This supplements rather than replaces the prescribed benchmark sizes.
+
+## Hybrid planning, algorithm selection and bounded search
+
+Dataset options:
+
+```powershell
+.\build\chronos_nexus.exe --dataset .\datasets\kaggle-openflights --until-hours 240 --planner hybrid --search-evaluations 24 --search-ms 1000 --seed 42 --summary
+.\build\chronos_nexus.exe --dataset .\datasets\kaggle-openflights --until-hours 240 --planner auto --max-search-nodes 100000 --max-candidates 5000 --planner-ms 1000 --memory-mb 256 --summary
+```
+
+`greedy` remains the default. `hybrid` builds an earliest-deadline greedy plan,
+tries descending priority/importance, then seeded swaps of the incumbent order.
+Every proposal passes through the fleet/capacity/deadline scheduler and is scored
+by inventory execution. Duplicate permutations are eliminated. Only strict score
+improvements replace the incumbent. Future resource/route events are not exposed
+to this search. Known construction completions are included. All candidates use
+the same explicit horizon; mission deadlines are capped at that horizon.
+
+`auto` uses hybrid only with at most 200 missions, 20,000 routes and positive
+search time; otherwise it uses greedy. These thresholds are conservative policy
+choices, not learned or empirically optimal cutoffs. Infrastructure independently
+uses exact knapsack at up to 5 million DP cells and a density heuristic otherwise.
+The heuristic retains free facilities and chooses the better of density packing
+and the best single affordable paid facility. It has a 1/2 approximation bound
+for the additive nonnegative facility objective, not for the whole civilization.
+
+Pseudocode:
+
+```
+incumbent = feasible_greedy(deadline_order)
+score = execute_and_evaluate(incumbent, current_state, common_horizon)
+while evaluation budget remains and cooperative time permits:
+    order = priority_seed_or_swap(incumbent_order)
+    if order already evaluated: skip
+    candidate = feasible_greedy(order)
+    if execute_and_evaluate(candidate) > score:
+        incumbent = candidate
+return incumbent
+```
+
+The evaluation count includes the baseline and is limited to 1..1000 in the CLI.
+`--search-ms` is checked between full candidate evaluations, so one evaluation
+may exceed it. `--max-search-nodes` strictly caps priority-queue pops, including
+stale entries, across initial planning. `--max-candidates` strictly caps ship
+candidate checks. `--planner-ms` checks time at candidate boundaries and every
+256 queue pops. Interrupted Dijkstra returns no path, never a provisional path.
+Previously completed assignments survive budget exhaustion. Unscheduled jobs are
+reported. `--memory-mb` checks process peak resident memory at those boundaries;
+it is a stop threshold, not an allocator/OS-enforced hard ceiling. Loading,
+construction, execution and later event repairs are outside the initial search
+budget. Therefore requirement 18 is only partially met: end-to-end hard time and
+memory enforcement remains outstanding.
+
+Peak memory is process-lifetime peak working set on Windows and peak RSS on
+Linux/macOS; zero means unavailable. CSV fields separate winning-plan node counts
+from total hybrid search work. Budget queue pops differ from expanded graph nodes.
+Convergence scores are retained by the C++ API. Duplicate orders count rejected
+orders, not a claimed percentage reduction of the complete factorial search space.
+
+## Explicit operational score
+
+Let `D` be requested cargo (use `max(1,D)` for resource-penalty normalization),
+`C` the fraction of mission utility completed successfully, and `L` the delivered
+cargo fraction, capped to [0,1]. Mission utility is `(1+priority)*(1+importance)`.
+Let `U` be unmet consumption, `W` wasted resources, `F` consumed fuel, `T` operating
+transport cost and `R` additive route-risk exposure. The implemented score is:
+
+```
+Q = 100*(0.65*C + 0.35*L)
+    - 20*U/max(1,D) - 5*W/max(1,D)
+    - 2*F/(max(1,D)+F) - 2*T/(max(1,D)+T) - 2*R/(1+R)
+```
+
+Completion receives the largest weight because feasible on-time missions are the
+primary operational output; delivery rewards useful partial cargo. Shortage has
+a higher penalty than waste. Bounded operating penalties keep raw currency/fuel
+magnitudes from overwhelming completion. These are explicit design assumptions,
+not instructor-supplied coefficients; sensitivity/calibration remains needed.
+Negative scores are valid. The score does NOT yet represent population survival,
+scientific progress, economic growth or territorial expansion; it is reported as
+`planning_score`, not a falsely complete CivilizationScore. Future events may
+reverse a predicted improvement; only the known-state evaluation is monotonic.
+
+## Timed route events and partial repair
+
+Optional `route-events.csv` has header `time_hours,type,route,value`, with `block`,
+`restore`, or `risk` types. Value is a probability in [0,1], used only for risk.
+See `examples/route-repair`. An explicit execution horizon is required.
+
+The reverse route-to-mission index finds affected pending assignments. Future
+assignments of the same ship from its first invalidated departure onward are
+invalidated too, because their location/fuel assumptions may depend on that plan.
+The affected missions are rescheduled with the shortage-urgency heuristic and
+current stock/fleet state. Capacity reservations of retained and already-used
+cargo routes are kept; cancelled plans release their reservations. Queue entries
+carry generation numbers, so cancelled departure/arrival events are ignored.
+Unaffected commitments retain their assignment times and routes.
+
+At the same timestamp, network changes run before resource changes, construction
+and mission stages. A flight already started is atomic and completes its booked
+journey even if an edge becomes blocked during flight. Busy ships and ships with
+unaffected future commitments are excluded from repair. Infeasible repairs are
+marked failed; route restoration does not automatically retry previously failed
+or initially unassigned missions. Population/new-colony events and real-time
+ship destruction still need integration. Graph/stock snapshots and commitment
+scans are O(V+E+M), so targeted repair does not mean constant-time processing.
+
+## Uncertainty experiments
+
+```powershell
+.\build\chronos_nexus.exe --dataset .\datasets\kaggle-openflights --until-hours 240 --planner hybrid --uncertainty-samples 20 --max-delay-fraction 0.5 --seed 42 --uncertainty-report uncertainty.csv --summary
+```
+
+After planning, seeded scenarios independently sample each route's availability
+from its reliability, each ship's operational status from ship reliability, and
+route travel-time multipliers uniformly in [1,1+delay]. Outages persist for a
+scenario. The initial assignments remain fixed; downstream departures are delayed
+to respect ship availability. Timed route repair, if configured, remains active;
+automatic resource-response missions are excluded from this stress-test policy.
+Late arrivals fail their original deadlines. Reliability zero always fails and
+one always succeeds. Risk is a separate cost, not an extra failure probability.
+
+All samples share an evaluation horizon at least as long as the input horizon
+and the maximum original arrival times `(1+delay)`. The reported common horizon
+must be used when comparing scores; it may differ from the nominal run's horizon.
+Samples report completed/failed jobs, deliveries, shortage and score; mean, worst
+score and sample standard deviation are reported separately. These assumed
+independent distributions are experimental models, not calibrated probabilities.
+The test does not yet optimize expected score or model a mid-flight ship loss.
+
+## Correctness, difficulty and complexity of the extensions
+
+* Dijkstra: nonnegative scalar edge costs imply a settled node has minimum cost.
+  Induct on settled vertices: a cheaper unsettled path would cross an edge from
+  an earlier settled predecessor and already have relaxed the node. This proves
+  scalar shortest-path optimality, not Pareto optimality. Rejecting a shortest
+  route for fuel/reliability can miss a different feasible route.
+* Exact knapsack: after item i, DP[b] is the maximum additive value of a subset
+  of the first i items costing at most b. Descending budgets prevent reuse of
+  an item; reconstruction records the chosen row decision. Free items are used
+  at most once. The adaptive density method compares its packing with the best
+  single item; the fractional upper bound is at most their sum, proving the
+  1/2 bound (free items add equally to both sides).
+* Hybrid search: the baseline is retained, and a replacement requires a strict
+  score increase under the same deterministic execution model. Induction proves
+  nondecreasing incumbent score. Feasibility comes from reconstructing candidates
+  through the checked scheduler. This is not a global-optimality guarantee.
+* Event generations: only the current generation for a mission can execute;
+  cancellation removes its current journey/index entry before replacements are
+  inserted. This prevents stale events from delivering duplicated cargo.
+* NP-hard components: budgeted facility selection contains 0/1 knapsack; joint
+  fleet scheduling/routing includes combinatorial assignment and ordering.
+  Exhaustive ordering has M! possibilities. Heuristic search therefore limits
+  evaluation count and retains an incumbent rather than promising exact results.
+
+For a binary heap Dijkstra is O((V+E) log(V+E)) worst-case time with O(V+E) working
+space including duplicate heap entries; the source-equals-target case is O(1).
+One greedy plan is O(E + M log M + M*S*(V+E)*log(V+E)) in the worst case, plus
+stored route output. K hybrid evaluations multiply planning/execution work by K;
+duplicate-order storage uses O(K*M), and swap attempts are bounded as well.
+Exact knapsack takes O(F*B) time, O(B) numeric cells and O(F*B) reconstruction bits;
+the useful budget is capped by total affordable cost and an exact table above
+256 MiB is rejected. Adaptive fallback is O(F log F) time and O(F) space.
+One uncertainty sample copies the graph and executes the fixed plan: O(V+E)
+copy plus event-queue/route-validation work. Samples run sequentially.
+No input distribution is specified, so there is no justified general average-case
+bound; measured runtimes are empirical and must not be labeled theoretical bounds.
+
+Tests include 100 small knapsack instances checked against exhaustive enumeration,
+the approximation lower bound, residual min-cost-flow rerouting, hybrid strict
+improvement and reproducibility, budget interruption, route repair/cascades,
+stale-event rejection, deterministic uncertainty and zero/one reliability cases.
+
+## Nearby-ship search reduction
+
+`--candidate-ships K` (zero means all ships) builds incoming adjacency and a
+ship-location index. For each mission it searches backwards from the cargo origin
+by BFS, collecting up to K nearby ships and expanding at most 4,096 locations.
+It then runs the ordinary weighted-route feasibility checks on just those ships.
+Ship locations are updated in the index after every accepted assignment. Reverse
+BFS work is included in graph-node/queue-pop budgets. Directed connectivity is
+preserved; this is not a straight-line or ID-distance approximation. `auto` selects
+K=8 on larger cases unless the caller explicitly supplies `--candidate-ships`.
+
+This is a significant modification of the baseline all-ships greedy method.
+It reduces candidates from S per mission to at most K, paying O(V+E+S) index space
+and bounded reverse exploration. It is heuristic: fewest hops does not imply
+lowest weighted cost, and nearby ships may lack capacity/fuel/availability while
+a farther ship is feasible. Exhausting the 4,096-node neighborhood can leave a
+mission unassigned. There is no approximation ratio for the scheduling objective.
+The benchmark therefore reports both quality and computation under identical
+search budgets; lower runtime alone is not treated as success.
+
+## Formal decomposition
+
+Choose binary mission assignments x[m,s], departure times t[m], directed paths
+P[m], cargo amounts q[m] and binary facility decisions y[f]. Each accepted mission
+uses one ship; q[m] must fit ship cargo, traversals must fit the planning-window
+route capacities, fuel consumption must not exceed the ship's remaining fuel,
+and the preceding ship mission's arrival/location constrains the next departure.
+Successful mission arrival must not exceed its deadline. Facility choices satisfy
+sum(cost[f]*y[f]) <= construction budget. Stock follows production minus consumption
+between discrete pickups, arrivals and rate/completion events, clamped to storage
+capacity with separately measured unmet consumption and waste.
+
+The full civilization objective is decomposed into routing, allocation, scheduling
+and infrastructure subproblems. Dijkstra minimizes a scalar path cost, min-cost
+flow optimizes a separate divisible-resource network, knapsack selects additive
+facility benefits, and hybrid scheduling optimizes the stated operational score.
+These objectives are not silently asserted to equal a single globally optimized
+CivilizationScore. The current implementation assumes deterministic consumption,
+nonnegative route weights, no refueling, atomic started flights, and fixed
+planning-window cargo capacities. Individual resource quantities are modeled in
+abstract simulation units; population mortality/science/expansion need explicit
+additional semantics before the full civilization objective can be claimed.
+
+The min-cost-flow residual solver uses successive shortest augmenting paths with
+SPFA to handle negative reverse arcs. With A augmentations its conventional
+worst-case bound is O(A*V*E), with O(V+E) storage; A depends on capacities and
+residual bottlenecks. Positive flow conservation is preserved by each residual
+augmentation. Shortest residual paths maintain minimum cost for the achieved flow;
+a regression case verifies that reverse arcs undo an earlier assignment when
+needed. This does not prove optimal fleet transport once timing and ship capacity
+constraints are reintroduced.
+
+## Measured results and current conclusion
+
+The [bounded evaluation](docs/experiments/README.md#bounded-search-evaluation-22-november)
+contains three runs per method/size, raw reports, input checksums, hardware/runtime
+notes and an explicit equal-search-budget comparison. Full dimensions through
+100,000 planets / 1,000,000 routes / 50,000 missions were loaded and simulated.
+With the specified limits, the nearby-ship heuristic completed 449/500 Medium,
+1,142/5,000 Large and 1,112/50,000 Extreme missions. Baseline all-ships completed
+19, 0 and 0 respectively under those same limits. Extreme remains poorly served,
+and Small nearby score was slightly worse than the baseline: the method is not
+universally superior. Hybrid Small improved operational score from 2.276 to 8.153
+and completed 37 instead of 36 missions, at higher computational cost.
+
+![Quality, runtime and memory under equal search limits](docs/experiments/bounded-comparison.png)
+
+Fourteen test groups pass: eleven C++ suites plus forecast, dataset/CLI and Kaggle
+integration scripts. The final requirement audit is maintained in
+[REQUIREMENTS_CHECKLIST.md](REQUIREMENTS_CHECKLIST.md). Remaining substantive gaps
+include the complete civilization score/population-survival model, several event
+families and entity metadata, end-to-end hard budgets, and broader evaluation.
+The project should not yet be described as fully complete or as a verified 90%.

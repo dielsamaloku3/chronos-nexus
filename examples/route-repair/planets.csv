@@ -1,0 +1,4 @@
+id,name,population,strategic_importance,food,storage,production_per_day,consumption_per_day
+1,Source,100,1,100,1000,0,0
+2,Target,100,1,100,1000,0,0
+3,Relay,100,1,100,1000,0,0
