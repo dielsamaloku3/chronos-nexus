@@ -159,6 +159,8 @@ inline void reserveRouteCapacity(std::unordered_map<Id, double>& remaining,
             if (budget && !budget->candidate()) break;
             ++result.candidateAssignmentsChecked;
             const Spacecraft& ship = spacecraft[i];
+            if (ship.destroyed ||
+                (ship.capabilities & mission.requiredCapabilities) != mission.requiredCapabilities) continue;
             if (!std::isfinite(ship.speed) || ship.speed <= 0.0 || !std::isfinite(ship.cargoCapacity) || ship.cargoCapacity < 0.0 ||
                 ship.cargoCapacity < mission.cargoAmount || ship.fuel < 0.0 ||
                 !std::isfinite(ship.fuel) || !std::isfinite(ship.fuelCapacity) ||

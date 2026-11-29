@@ -1,0 +1,24 @@
+{
+  "compiler": "GCC 15.2.0",
+  "flags": "-std=c++20 -O2 -Wall -Wextra -Wpedantic",
+  "os": "Microsoft Windows NT 10.0.19045.0",
+  "logical_processors": 4,
+  "processor_identifier": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel",
+  "powershell": "7.6.9",
+  "dotnet": "10.0.14",
+  "executable_sha256": "905b251a75a14eddd31a03eba3a81fc5a1ef941f88b969adebedfb57bf421189",
+  "horizon_hours": 240,
+  "queue_pop_limit": 2000000,
+  "ship_candidate_limit": 10000,
+  "hybrid_evaluations": 12,
+  "hybrid_milliseconds": 60000,
+  "scale_repetitions": 3,
+  "diversity_seeds": [
+    42,
+    43,
+    44
+  ],
+  "score": "civilization_quality excludes runtime/memory penalties; civilization_score includes them",
+  "memory": "Process-lifetime peak resident working set; not supervisor committed-memory limit",
+  "protocol": "Sequential process runs after compilation. No warm-up excluded; OS background load and cache state uncontrolled. Scale repeats estimate timing variation. Diversity runs vary data seeds, not repeated timing."
+}

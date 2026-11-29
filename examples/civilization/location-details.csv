@@ -1,0 +1,4 @@
+id,kind,x,y,technology,defense
+1,planet,-5,10,2,3
+2,colony,5,5,1,1
+3,station,0,0,1,0

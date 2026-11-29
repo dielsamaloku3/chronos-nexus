@@ -1,3 +1,7 @@
+Current evaluation: [final results](final-summary.md), [methodology](final-methodology.md), and [verification](final-validation.md).
+
+The material below is a historical record. Its earlier pending-work statements and operational scores describe those earlier versions; current implementation status is in the main README and requirement audit.
+
 # Initial experiments, 19 November 2026
 
 The generator used seed 42 and the documented Small and Medium presets.

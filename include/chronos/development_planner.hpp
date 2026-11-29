@@ -12,6 +12,8 @@ struct FacilityValueWeights {
     double population{1.0};
     double energy{1.0};
     double strategic{1.0};
+    double technology{1.0};
+    double defense{1.0};
 };
 
 struct DevelopmentPlan {
@@ -29,7 +31,7 @@ struct DevelopmentPlan {
     DevelopmentPlan plan;
     std::uint64_t usefulBudget=0;
     for(const auto& facility:facilities) {
-        double value=facility.resourceImpact+facility.populationImpact+facility.energyImpact+facility.strategicValue;
+        double value=facility.resourceImpact+facility.populationImpact+facility.energyImpact+facility.strategicValue+facility.technologyImpact+facility.defenseImpact;
         if(!std::isfinite(value) || value<0) throw std::invalid_argument("Invalid facility value");
         plan.estimatedValues.push_back(value);
         if(facility.constructionCost<=budget)
@@ -83,7 +85,8 @@ struct DevelopmentPlan {
             weights.resources * facility.resourceImpact +
             weights.population * facility.populationImpact +
             weights.energy * facility.energyImpact +
-            weights.strategic * facility.strategicValue);
+            weights.strategic * facility.strategicValue + weights.technology * facility.technologyImpact +
+            weights.defense * facility.defenseImpact);
     }
     plan.selection = chooseFacilities(facilities, plan.estimatedValues, budget);
     return plan;

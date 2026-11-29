@@ -1,0 +1,2 @@
+id,planet,type,cost,construction_days,resource,production_gain,population_gain,energy_gain,strategic_gain
+1,2,ResearchFarm,20,1,Food,20,0,0,1

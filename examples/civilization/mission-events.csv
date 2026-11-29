@@ -1,0 +1,4 @@
+time_hours,id,origin,destination,cargo_type,amount,deadline_hours,priority,importance,required_reliability,required_capabilities
+8,2,1,2,Medicine,20,12,10,10,0,1
+13,3,1,2,Medicine,20,17,10,10,0,1
+16,4,1,4,Food,20,30,5,5,0,0

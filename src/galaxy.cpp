@@ -6,6 +6,13 @@
 #include <stdexcept>
 
 namespace chronos {
+bool Galaxy::setPlanetDetails(Id id,double x,double y,double technology,double defense,LocationKind kind) {
+    auto it=planets_.find(id);
+    if(it==planets_.end() || !std::isfinite(x) || !std::isfinite(y) ||
+       !std::isfinite(technology) || technology<0 || !std::isfinite(defense) || defense<0) return false;
+    it->second.x=x; it->second.y=y; it->second.technology=technology;
+    it->second.defense=defense; it->second.kind=kind; return true;
+}
 namespace {
 
 bool validProbability(double value) {
@@ -40,7 +47,7 @@ bool Galaxy::setResourceStock(Id planet, ResourceType resource, ResourceStock st
     const auto location = planets_.find(planet);
     if (location == planets_.end()) return false;
     for (const double value : {stock.stored, stock.capacity,
-        stock.productionPerDay, stock.consumptionPerDay})
+        stock.productionPerDay, stock.consumptionPerDay, stock.importance})
         if (!std::isfinite(value) || value < 0) return false;
     if (stock.stored > stock.capacity) return false;
     location->second.resources[resource] = stock;

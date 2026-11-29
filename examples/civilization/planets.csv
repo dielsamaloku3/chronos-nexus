@@ -1,0 +1,4 @@
+id,name,population,strategic_importance,food,storage,production_per_day,consumption_per_day
+1,Atlas,200,1,500,1000,20,10
+2,Haven,100,5,20,200,5,5
+3,Relay,10,1,100,200,0,0

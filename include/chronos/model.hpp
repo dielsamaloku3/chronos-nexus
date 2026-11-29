@@ -17,11 +17,14 @@ enum class ResourceType : std::uint8_t {
     Food, Water, Energy, Fuel, Medicine, RareMinerals, ConstructionMaterials
 };
 
+enum class LocationKind : std::uint8_t { Planet, Colony, Station };
+
 struct ResourceStock {
     ResourceAmount stored{};
     ResourceAmount capacity{};
     ResourceAmount productionPerDay{};
     ResourceAmount consumptionPerDay{};
+    double importance{1.0};
 };
 
 struct Planet {
@@ -34,6 +37,7 @@ struct Planet {
     double technology{};
     double defense{};
     double strategicImportance{};
+    LocationKind kind{LocationKind::Planet};
 };
 
 struct Route {
@@ -48,6 +52,7 @@ struct Route {
     double reliability{1.0}; // [0, 1]
     bool available{true};
     std::uint64_t version{};
+    bool wormhole{};
 };
 
 struct Spacecraft {
@@ -60,6 +65,9 @@ struct Spacecraft {
     TimePoint availableAt{};
     double reliability{1.0};
     double operatingCostPerHour{};
+    std::uint64_t capabilities{}; // Bit mask; all requested bits must be present.
+    Id fleetId{};
+    bool destroyed{};
 };
 
 struct Mission {
@@ -72,6 +80,7 @@ struct Mission {
     double priority{};
     double importance{};
     double requiredReliability{};
+    std::uint64_t requiredCapabilities{};
 };
 
 struct FacilityOption {
@@ -85,6 +94,8 @@ struct FacilityOption {
     double energyImpact{};
     double strategicValue{};
     ResourceType resource{ResourceType::Food}; // Production gained per day.
+    double technologyImpact{};
+    double defenseImpact{};
 };
 
 struct RouteWeights {

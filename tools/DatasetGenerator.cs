@@ -5,8 +5,10 @@ using System.Text;
 
 public static class ChronosDatasets
 {
-    public static void Write(string directory, int planets, int routes, int missions, int seed)
+    public static void Write(string directory, int planets, int routes, int missions, int seed, string topology = "ring")
     {
+        if (topology != "ring" && topology != "random" && topology != "hub" && topology != "disconnected")
+            throw new ArgumentException("Unknown topology");
         Directory.CreateDirectory(directory);
         var random = new Random(seed);
         using (var locations = Open(directory, "planets.csv"))
@@ -24,6 +26,18 @@ public static class ChronosDatasets
                 int from = 1 + index % planets;
                 int offset = 1 + index / planets;
                 int to = 1 + (from - 1 + offset) % planets;
+                if (topology == "random" && index >= planets) {
+                    from = random.Next(1, planets + 1);
+                    to = 1 + (from - 1 + random.Next(1, planets)) % planets;
+                } else if (topology == "hub" && index < 2 * (planets - 1)) {
+                    int leaf = 2 + index / 2;
+                    from = index % 2 == 0 ? 1 : leaf;
+                    to = index % 2 == 0 ? leaf : 1;
+                } else if (topology == "disconnected") {
+                    int half = planets / 2;
+                    int start = from <= half ? 0 : half;
+                    to = start + 1 + (from - start - 1 + 1 + index / planets % (half - 1)) % half;
+                }
                 int distance = random.Next(5, 101);
                 links.WriteLine(FormattableString.Invariant(
                     $"{index + 1},{from},{to},{distance},{distance / 5.0:0.0},{distance / 2.0:0.0},{random.Next(1, 21) / 100.0:0.00},{random.Next(100, 1001)},{random.Next(95, 101) / 100.0:0.00}"));

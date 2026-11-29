@@ -1,0 +1,4 @@
+planet,resource,stored,capacity,production_per_day,consumption_per_day
+1,Medicine,100,200,0,0
+2,Medicine,0,100,0,0
+2,Energy,50,100,5,4

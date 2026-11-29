@@ -2,6 +2,7 @@ param(
     [ValidateSet('Small', 'Medium', 'Large', 'Extreme')]
     [string]$Size = 'Small',
     [int]$Seed = 42,
+    [ValidateSet('ring','random','hub','disconnected')][string]$Topology = 'ring',
     [string]$OutputDirectory = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -17,5 +18,5 @@ if (-not ('ChronosDatasets' -as [type])) {
 }
 $counts = $dimensions[$Size]
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
-[ChronosDatasets]::Write($destination, $counts[0], $counts[1], $counts[2], $Seed)
+[ChronosDatasets]::Write($destination, $counts[0], $counts[1], $counts[2], $Seed, $Topology)
 Write-Output "$Size dataset written to $destination"

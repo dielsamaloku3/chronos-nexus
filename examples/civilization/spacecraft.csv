@@ -1,0 +1,3 @@
+id,location,cargo_capacity,fuel_capacity,fuel,speed,available_at,reliability,operating_cost_per_hour
+1,1,100,100,100,1,0,1,1
+2,1,100,100,100,1,0,1,2

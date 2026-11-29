@@ -1,5 +1,6 @@
 #pragma once
 #include "chronos/delivery_execution.hpp"
+#include "chronos/civilization_score.hpp"
 #include <random>
 #include <set>
 
@@ -40,6 +41,7 @@ struct HybridOptions {
     std::size_t evaluations{24}; // Includes the baseline, always evaluated once.
     double milliseconds{1000}; // Cooperative limit between evaluations.
     std::uint32_t seed{42};
+    bool civilizationObjective{};
 };
 struct HybridResult {
     MissionSchedule schedule;
@@ -73,7 +75,8 @@ inline HybridResult planHybrid(const Galaxy& galaxy,
     auto evaluate = [&](const std::vector<Mission>& candidate) {
         auto schedule = scheduleMissionsGreedy(galaxy,fleet,candidate,0,{}, {},true,cache,budget,candidateShips);
         const auto execution = executeDeliveries(galaxy,missions,schedule,&fleet,{},horizon,{},construction);
-        const auto quality = evaluatePlan(missions,execution);
+        auto quality = evaluatePlan(missions,execution);
+        if(options.civilizationObjective) quality.score=scoreCivilization(galaxy,missions,execution).quality;
         result.nodes += schedule.routeNodesExplored;
         result.candidates += schedule.candidateAssignmentsChecked;
         ++result.evaluations;

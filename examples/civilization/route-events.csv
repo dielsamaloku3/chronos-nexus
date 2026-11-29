@@ -1,0 +1,4 @@
+time_hours,type,route,value
+0,block,1,0
+7,restore,1,0
+9,risk,1,0.9

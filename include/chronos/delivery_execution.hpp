@@ -4,6 +4,7 @@
 #include "chronos/resource_response.hpp"
 #include "chronos/timed_route_event.hpp"
 #include "chronos/urgent_replanning.hpp"
+#include "chronos/world_event.hpp"
 #include <chrono>
 #include <unordered_set>
 
@@ -14,6 +15,17 @@ struct ResponseOptions {
     MissionRouteProfiles profiles;
 };
 struct DeliveryResults {
+    std::vector<Mission> eventMissions;
+    std::size_t newColonies{};
+    double populationPotential{};
+    double survivingPopulation{};
+    double populationLost{};
+    double totalDemand{};
+    double totalProduction{};
+    double energyConsumed{};
+    std::unordered_map<Id,double> populationExpected;
+    std::unordered_map<Id,double> technology;
+    std::unordered_map<Id,double> defense;
     std::vector<Mission> responseMissions;
     std::vector<ScheduledMission> responseAssignments;
     std::size_t responseAttempts{};
@@ -37,8 +49,10 @@ struct DeliveryResults {
     double flightHours{};
     std::vector<ScheduledMission> repairedAssignments;
     std::size_t invalidatedPlans{};
+    std::size_t repairAttempts{};
     double repairMilliseconds{};
     std::uint64_t repairNodes{};
+    std::uint64_t repairCandidates{};
     std::vector<Id> completedFacilities;
     std::unordered_map<Id,std::uint64_t> population;
     std::unordered_map<Id,double> strategicImportance;
@@ -55,11 +69,12 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     std::optional<double> untilHours = std::nullopt,
     const ResponseOptions& responseOptions = {},
     const std::vector<FacilityOption>& construction = {},
-    const std::vector<TimedRouteEvent>& routeEvents = {}) {
-    if(!routeEvents.empty() && (!fleet || !untilHours))
+    const std::vector<TimedRouteEvent>& routeEvents = {},
+    const std::vector<WorldEvent>& worldEvents = {}) {
+    if((!routeEvents.empty() || !worldEvents.empty()) && (!fleet || !untilHours))
         throw std::invalid_argument("Route event execution requires fleet and explicit horizon");
     std::optional<Galaxy> mutableGalaxy;
-    if(!routeEvents.empty()) mutableGalaxy=originalGalaxy;
+    if(!routeEvents.empty() || !worldEvents.empty()) mutableGalaxy=originalGalaxy;
     const Galaxy& galaxy=mutableGalaxy ? *mutableGalaxy : originalGalaxy;
     if (untilHours && (!std::isfinite(*untilHours) || *untilHours < 0))
         throw std::invalid_argument("Simulation horizon must be finite and nonnegative");
@@ -68,12 +83,58 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         !std::isfinite(responseOptions.horizonDays * 24)))
         throw std::invalid_argument("Reactive execution requires fleet, end time, and positive forecast horizon");
     DeliveryResults result;
+    auto validStock = [](const ResourceStock& stock) {
+        for (double value : {stock.stored,stock.capacity,stock.productionPerDay,stock.consumptionPerDay,stock.importance})
+            if (!std::isfinite(value) || value<0) return false;
+        return stock.stored<=stock.capacity;
+    };
+    auto validMission = [](const Mission& mission) {
+        return std::isfinite(mission.cargoAmount) && mission.cargoAmount>=0 &&
+            std::isfinite(mission.deadline) && mission.deadline>=0 &&
+            std::isfinite(mission.priority) && mission.priority>=0 &&
+            std::isfinite(mission.importance) && mission.importance>=0 &&
+            std::isfinite(mission.requiredReliability) && mission.requiredReliability>=0 && mission.requiredReliability<=1;
+    };
+    // Reserve external IDs up front without exposing their mission contents to planners.
+    std::unordered_set<Id> reservedMissionIds;
+    for (const auto& mission:missions) reservedMissionIds.insert(mission.id);
+    std::unordered_map<Id,std::pair<double,const Planet*>> colonyReleases;
+    std::unordered_map<Id,double> routeReleases;
+    for(const auto& event:worldEvents) {
+        if(!std::isfinite(event.time) || event.time<0) throw std::invalid_argument("Invalid world event time");
+        if(const auto* change=std::get_if<ColonyEvent>(&event.change)) {
+            const auto& p=change->planet;
+            if(galaxy.findPlanet(p.id) || !colonyReleases.emplace(p.id,std::make_pair(event.time,&p)).second ||
+                !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.technology) || p.technology<0 ||
+                !std::isfinite(p.defense) || p.defense<0 || !std::isfinite(p.strategicImportance) || p.strategicImportance<0)
+                throw std::invalid_argument("Invalid or duplicate colony");
+            for(const auto& [resource,stock]:p.resources) {
+                (void)resource; if(!validStock(stock)) throw std::invalid_argument("Invalid colony stock");
+            }
+        } else if(const auto* change=std::get_if<RouteAdditionEvent>(&event.change)) {
+            if(galaxy.findRoute(change->route.id) || !routeReleases.emplace(change->route.id,event.time).second)
+                throw std::invalid_argument("Duplicate route addition");
+        } else if(const auto* change=std::get_if<MissionEvent>(&event.change)) {
+            if(!validMission(change->mission) || change->mission.deadline<event.time ||
+                !reservedMissionIds.insert(change->mission.id).second)
+                throw std::invalid_argument("Invalid or duplicate released mission");
+        }
+    }
+    auto resourceExistsAt=[&](Id id,ResourceType resource,double time) {
+        if(const auto* p=galaxy.findPlanet(id)) return p->resources.contains(resource);
+        const auto found=colonyReleases.find(id);
+        return found!=colonyReleases.end() && found->second.first<=time && found->second.second->resources.contains(resource);
+    };
     std::optional<Galaxy> planningSnapshot;
     if (responseOptions.enabled) planningSnapshot = galaxy;
     for (const auto id : galaxy.planetIds()) {
         const auto* planet = galaxy.findPlanet(id);
         result.stocks.emplace(id,planet->resources);
         result.population.emplace(id,planet->population);
+        result.populationExpected.emplace(id,static_cast<double>(planet->population));
+        result.populationPotential+=static_cast<double>(planet->population);
+        result.technology.emplace(id,planet->technology);
+        result.defense.emplace(id,planet->defense);
         result.strategicImportance.emplace(id,planet->strategicImportance);
     }
     std::unordered_map<Id, Mission> byId;
@@ -81,8 +142,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         if (!byId.emplace(mission.id, mission).second)
             throw std::invalid_argument("Duplicate mission ID");
     for (const auto& mission : missions) {
-        if (!std::isfinite(mission.cargoAmount) || mission.cargoAmount < 0 ||
-            !std::isfinite(mission.deadline) ||
+        if (!validMission(mission) ||
             !galaxy.findPlanet(mission.origin) || !galaxy.findPlanet(mission.destination))
             throw std::invalid_argument("Invalid mission for inventory execution");
     }
@@ -91,7 +151,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         for (const auto& [type, stock] : resources) {
             (void)type;
             for (const double value : {stock.stored, stock.capacity,
-                stock.productionPerDay, stock.consumptionPerDay})
+                stock.productionPerDay, stock.consumptionPerDay, stock.importance})
                 if (!std::isfinite(value) || value < 0)
                     throw std::invalid_argument("Invalid resource stock");
             if (stock.stored > stock.capacity)
@@ -118,9 +178,11 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     std::unordered_map<Id, Journey> journeys;
     RouteDecisionIndex routeIndex;
     std::size_t nextOrder=0;
-    enum class Stage { NetworkChange, ResourceChange, Construction, Departure, Pickup, Arrival, Response };
+    enum class Stage { WorldChange, NetworkChange, ResourceChange, Construction, Departure, Pickup, Arrival, Response };
     struct Event { double time; Id id; Stage stage; std::size_t order; };
     std::vector<Event> events;
+    struct ResponseTarget { Id planet; ResourceType resource; };
+    std::vector<ResponseTarget> responseTargets;
     std::unordered_set<Id> assigned;
     auto addAssignment = [&](const ScheduledMission& assignment) {
         if (!byId.contains(assignment.missionId) ||
@@ -186,23 +248,30 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         events.push_back({assignment.arrival, assignment.missionId, Stage::Arrival, journey.order});
     };
     for (const auto& assignment : schedule.assignments) addAssignment(assignment);
+    for(std::size_t i=0;i<worldEvents.size();++i) {
+        if(!std::isfinite(worldEvents[i].time) || worldEvents[i].time<0) throw std::invalid_argument("Invalid world event time");
+        events.push_back({worldEvents[i].time,0,Stage::WorldChange,i});
+    }
     for(std::size_t i=0;i<routeEvents.size();++i) {
         const auto& event=routeEvents[i];
-        if(!std::isfinite(event.time) || event.time<0 || !galaxy.findRoute(event.change.routeId) ||
+        const auto release=routeReleases.find(event.change.routeId);
+        const bool exists=galaxy.findRoute(event.change.routeId) || (release!=routeReleases.end() && release->second<=event.time);
+        if(!std::isfinite(event.time) || event.time<0 || !exists ||
            !std::isfinite(event.change.newRisk) || event.change.newRisk<0 || event.change.newRisk>1)
             throw std::invalid_argument("Invalid timed route event");
         events.push_back({event.time,0,Stage::NetworkChange,i});
     }
     for (std::size_t index = 0; index < resourceEvents.size(); ++index) {
         const auto& change = resourceEvents[index];
-        const auto planet = result.stocks.find(change.planet);
         if (!std::isfinite(change.time) || change.time < 0 ||
             !std::isfinite(change.value) || change.value < 0 ||
-            planet == result.stocks.end() || !planet->second.contains(change.resource))
+            !resourceExistsAt(change.planet,change.resource,change.time))
             throw std::invalid_argument("Invalid resource event");
         events.push_back({change.time, 0, Stage::ResourceChange, index});
-        if (responseOptions.enabled)
-            events.push_back({change.time, 0, Stage::Response, index});
+        if (responseOptions.enabled) {
+            events.push_back({change.time, 0, Stage::Response, responseTargets.size()});
+            responseTargets.push_back({change.planet,change.resource});
+        }
     }
     std::unordered_set<Id> facilityIds;
     for (std::size_t index = 0; index < construction.size(); ++index) {
@@ -211,7 +280,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         if (!facilityIds.insert(facility.id).second || !planet)
             throw std::invalid_argument("Invalid construction target or duplicate facility");
         for (const auto gain : {facility.resourceImpact,facility.populationImpact,
-            facility.energyImpact,facility.strategicValue})
+            facility.energyImpact,facility.strategicValue,facility.technologyImpact,facility.defenseImpact})
             if (!std::isfinite(gain) || gain < 0)
                 throw std::invalid_argument("Invalid facility impact");
         if (facility.populationImpact > 9007199254740991.0 ||
@@ -223,8 +292,14 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         events.push_back({static_cast<double>(facility.constructionDays)*24.0,
             facility.id,Stage::Construction,index});
     }
-    auto earlier = [](const Event& a, const Event& b) {
+    auto earlier = [&](const Event& a, const Event& b) {
         if (a.time != b.time) return a.time < b.time;
+        if ((a.stage == Stage::WorldChange) != (b.stage == Stage::WorldChange)) return a.stage==Stage::WorldChange;
+        if(a.stage==Stage::WorldChange && b.stage==Stage::WorldChange) {
+            constexpr int priority[]{4,2,0,5,1,3};
+            const int pa=priority[worldEvents[a.order].change.index()],pb=priority[worldEvents[b.order].change.index()];
+            if(pa!=pb) return pa<pb;
+        }
         if ((a.stage == Stage::NetworkChange) != (b.stage == Stage::NetworkChange))
             return a.stage == Stage::NetworkChange;
         if ((a.stage == Stage::ResourceChange) != (b.stage == Stage::ResourceChange))
@@ -250,8 +325,25 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             (stock.productionPerDay - stock.consumptionPerDay) * ((time - previous) / 24.0);
         if (!std::isfinite(projected))
             throw std::invalid_argument("Inventory arithmetic overflow");
-        result.unmetConsumption += std::max(0.0, -projected);
+        const double days=(time-previous)/24.0;
+        const double demand=stock.consumptionPerDay*days;
+        const double missing=std::max(0.0,-projected);
+        result.totalDemand+=demand;
+        result.totalProduction+=stock.productionPerDay*days;
+        if(resource==ResourceType::Energy) result.energyConsumed+=std::max(0.0,demand-missing);
+        // Explicit simulation assumption: 2% continuous mortality hazard per
+        // full day of unmet Food/Water demand. This is not a biological model.
+        if((resource==ResourceType::Food || resource==ResourceType::Water) && stock.consumptionPerDay>0 && missing>0) {
+            auto& alive=result.populationExpected.at(planet);
+            const double before=alive;
+            alive*=std::exp(-0.02*missing/stock.consumptionPerDay);
+            result.populationLost+=before-alive;
+        }
+        result.unmetConsumption += missing;
         result.waste += std::max(0.0, projected - stock.capacity);
+        for(double value:{result.totalDemand,result.totalProduction,result.energyConsumed,
+            result.populationLost,result.unmetConsumption,result.waste})
+            if(!std::isfinite(value)) throw std::overflow_error("Simulation totals overflow");
         stock.stored = std::clamp(projected, 0.0, stock.capacity);
         previous = time;
         ++result.stockUpdates;
@@ -259,18 +351,148 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     auto later = [&](const Event& a, const Event& b) { return earlier(b,a); };
     std::priority_queue<Event,std::vector<Event>,decltype(later)> queue(later, std::move(events));
     events.clear();
+    auto requestResponse=[&](double time,Id planet,ResourceType resource) {
+        if(!responseOptions.enabled || time>=endTime) return;
+        queue.push({time,0,Stage::Response,responseTargets.size()});
+        responseTargets.push_back({planet,resource});
+    };
     std::unordered_set<Id> finishedMissions;
     std::unordered_set<Id> pickedUp;
     Id nextMissionId = 1;
     std::unordered_set<Id> loaded;
     std::unordered_set<Id> started;
     std::unordered_map<Id, Id> busy;
+    std::unordered_map<Id,std::unordered_map<ResourceType,ResourceStock>> quarantined;
+    auto repairWorld=[&](const std::vector<Id>& invalid,std::vector<Mission> added,double now) {
+        const auto begin=std::chrono::steady_clock::now();
+        const std::unordered_set<Id> invalidSet(invalid.begin(),invalid.end());
+        std::vector<ScheduledMission> retained;
+        std::unordered_set<Id> committed;
+        for(const auto& [id,journey]:journeys) if(!invalidSet.contains(id)) {
+            if(!finishedMissions.contains(id) || pickedUp.contains(id)) retained.push_back(journey.assignment);
+            if(!finishedMissions.contains(id)) committed.insert(journey.assignment.spacecraftId);
+        }
+        for(auto id:invalid) {
+            added.push_back(byId.at(id)); routeIndex.removePlan(id); journeys.erase(id); assigned.erase(id);
+        }
+        result.invalidatedPlans+=invalid.size();
+        if(added.empty()) return;
+        ++result.repairAttempts;
+        auto snapshot=galaxy;
+        for(auto& [id,stocks]:result.stocks) for(auto& [resource,stock]:stocks) {
+            advanceStock(id,resource,now); snapshot.setResourceStock(id,resource,stock);
+        }
+        std::vector<Spacecraft> free;
+        for(const auto& [id,ship]:result.spacecraft) if(!ship.destroyed && !busy.contains(id) && !committed.contains(id)) free.push_back(ship);
+        std::sort(free.begin(),free.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+        for(auto& mission:added) mission.deadline=std::min(mission.deadline,endTime);
+        const auto repair=repairUrgentMissions(snapshot,free,added,now,added.size(),{},retained);
+        result.repairNodes+=repair.schedule.routeNodesExplored;
+        result.repairCandidates+=repair.schedule.candidateAssignmentsChecked;
+        for(auto id:repair.schedule.unscheduledMissionIds) {
+            ++result.failed; finishedMissions.insert(id); result.failureReasons[id]="World-event mission cannot be scheduled";
+        }
+        for(const auto& assignment:repair.schedule.assignments) {result.repairedAssignments.push_back(assignment); addAssignment(assignment);}
+        for(const auto& event:events) queue.push(event);
+        events.clear();
+        result.repairMilliseconds+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+    };
     while (!queue.empty()) {
         const Event event = queue.top();
         queue.pop();
         result.elapsedHours = event.time;
+        if(event.stage==Stage::WorldChange) {
+            ++result.eventsHandled;
+            std::visit([&](const auto& change) {
+                using T=std::decay_t<decltype(change)>;
+                if constexpr(std::is_same_v<T,ColonyEvent>) {
+                    if(!mutableGalaxy->addPlanet(change.planet)) throw std::invalid_argument("Duplicate colony");
+                    const auto id=change.planet.id;
+                    result.stocks[id]=change.planet.resources;
+                    for(const auto& [resource,stock]:change.planet.resources) {
+                        if(!validStock(stock))
+                            throw std::invalid_argument("Invalid colony stock");
+                        advancedAt[id][resource]=event.time;
+                    }
+                    result.population[id]=change.planet.population;
+                    result.populationExpected[id]=static_cast<double>(change.planet.population);
+                    result.populationPotential+=static_cast<double>(change.planet.population);
+                    result.technology[id]=change.planet.technology; result.defense[id]=change.planet.defense;
+                    result.strategicImportance[id]=change.planet.strategicImportance;
+                    ++result.newColonies;
+                    if(planningSnapshot) planningSnapshot->addPlanet(change.planet);
+                    for(const auto& [resource,stock]:change.planet.resources) {
+                        (void)stock; requestResponse(event.time,id,resource);
+                    }
+                } else if constexpr(std::is_same_v<T,RouteAdditionEvent>) {
+                    if(!mutableGalaxy->addRoute(change.route)) throw std::invalid_argument("Invalid route addition");
+                    if(planningSnapshot) planningSnapshot->addRoute(change.route);
+                } else if constexpr(std::is_same_v<T,PopulationEvent>) {
+                    if(!result.stocks.contains(change.planet)) throw std::invalid_argument("Unknown population event planet");
+                    for(const auto& [resource,stock]:result.stocks.at(change.planet)) { (void)stock; advanceStock(change.planet,resource,event.time); }
+                    auto& alive=result.populationExpected.at(change.planet);
+                    const double next=static_cast<double>(change.population);
+                    if(next>alive) result.populationPotential+=next-alive;
+                    else result.populationLost+=alive-next;
+                    // Preserve per-capita demand at the moment of an external population change.
+                    if(alive>0) for(auto& [resource,stock]:result.stocks.at(change.planet)) {
+                        (void)resource; stock.consumptionPerDay*=next/alive;
+                        if(!std::isfinite(stock.consumptionPerDay)) throw std::overflow_error("Population demand overflow");
+                    }
+                    alive=next; result.population[change.planet]=change.population;
+                    for(const auto& [resource,stock]:result.stocks.at(change.planet)) {
+                        (void)stock; requestResponse(event.time,change.planet,resource);
+                    }
+                } else if constexpr(std::is_same_v<T,ResourceAvailabilityEvent>) {
+                    if(!result.stocks.contains(change.planet) || !result.stocks.at(change.planet).contains(change.resource)) throw std::invalid_argument("Unknown resource availability target");
+                    advanceStock(change.planet,change.resource,event.time);
+                    auto& stock=result.stocks.at(change.planet).at(change.resource);
+                    auto& held=quarantined[change.planet];
+                    if(!change.available && !held.contains(change.resource)) {held[change.resource]=stock; stock.stored=0; stock.productionPerDay=0;}
+                    if(change.available && held.contains(change.resource)) {
+                        stock.stored=std::min(stock.capacity,stock.stored+held.at(change.resource).stored);
+                        stock.productionPerDay=held.at(change.resource).productionPerDay; held.erase(change.resource);
+                        requestResponse(event.time,change.planet,change.resource);
+                    }
+                } else if constexpr(std::is_same_v<T,MissionEvent>) {
+                    const auto& mission=change.mission;
+                    if(!galaxy.findPlanet(mission.origin) || !galaxy.findPlanet(mission.destination) ||
+                       !validMission(mission) || mission.deadline<event.time ||
+                       !byId.emplace(mission.id,mission).second) throw std::invalid_argument("Invalid or duplicate released mission");
+                    result.eventMissions.push_back(mission);
+                    repairWorld({}, {mission},event.time);
+                } else if constexpr(std::is_same_v<T,ShipEvent>) {
+                    if(!result.spacecraft.contains(change.ship)) throw std::invalid_argument("Unknown ship event");
+                    auto& ship=result.spacecraft.at(change.ship);
+                    if(change.change==ShipChange::Restore) {
+                        if(ship.destroyed) throw std::invalid_argument("A destroyed ship cannot be restored");
+                        ship.availableAt=event.time; return;
+                    }
+                    if(change.change==ShipChange::FailUntil && (!std::isfinite(change.until) || change.until<event.time)) throw std::invalid_argument("Invalid repair time");
+                    if(ship.destroyed) {
+                        if(change.change==ShipChange::Destroy) return;
+                        throw std::invalid_argument("A destroyed ship cannot be repaired");
+                    }
+                    if(change.change!=ShipChange::Destroy && change.change!=ShipChange::FailUntil)
+                        throw std::invalid_argument("Unknown ship event type");
+                    ship.destroyed=change.change==ShipChange::Destroy;
+                    ship.availableAt=ship.destroyed?endTime+1:change.until;
+                    std::vector<Id> invalid;
+                    for(const auto& [id,journey]:journeys) if(journey.assignment.spacecraftId==change.ship && !finishedMissions.contains(id)) {
+                        if(started.contains(id)) {
+                            if(loaded.erase(id)) result.waste+=byId.at(id).cargoAmount;
+                            started.erase(id); busy.erase(change.ship); finishedMissions.insert(id);
+                            ++result.failed; result.failureReasons[id]="Spacecraft failed during mission";
+                        } else invalid.push_back(id);
+                    }
+                    std::sort(invalid.begin(),invalid.end()); repairWorld(invalid,{},event.time);
+                }
+            },worldEvents[event.order].change);
+            continue;
+        }
         if(event.stage==Stage::NetworkChange) {
             const auto begin=std::chrono::steady_clock::now();
+            ++result.repairAttempts;
             const auto& change=routeEvents[event.order].change;
             const auto response=applyRouteEvent(*mutableGalaxy,routeIndex,change);
             if(!response.applied) throw std::invalid_argument("Cannot apply route event");
@@ -311,10 +533,11 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 }
                 std::vector<Spacecraft> freeShips;
                 for(const auto& [id,ship]:result.spacecraft)
-                    if(!busy.contains(id) && !committed.contains(id)) freeShips.push_back(ship);
+                    if(!ship.destroyed && !busy.contains(id) && !committed.contains(id)) freeShips.push_back(ship);
                 std::sort(freeShips.begin(),freeShips.end(),[](const auto& a,const auto& b){return a.id<b.id;});
                 const auto repair=repairUrgentMissions(snapshot,freeShips,affected,event.time,affected.size(),{},retained);
                 result.repairNodes+=repair.schedule.routeNodesExplored;
+                result.repairCandidates+=repair.schedule.candidateAssignmentsChecked;
                 for(auto id:repair.schedule.unscheduledMissionIds) {
                     ++result.failed; finishedMissions.insert(id);
                     result.failureReasons[id]="No feasible route-event repair";
@@ -333,17 +556,21 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             const auto& change = resourceEvents[event.order];
             advanceStock(change.planet, change.resource, event.time);
             auto& stock = result.stocks.at(change.planet).at(change.resource);
+            // Quarantine disables access and production, but changes to the hidden
+            // production rate must still take effect when the resource reopens.
+            auto& held=quarantined[change.planet];
+            auto& production=held.contains(change.resource) ? held.at(change.resource).productionPerDay : stock.productionPerDay;
             switch (change.type) {
             case ResourceEventType::SetProduction:
-                stock.productionPerDay = change.value;
+                production = change.value;
                 break;
             case ResourceEventType::SetConsumption:
                 stock.consumptionPerDay = change.value;
                 break;
             case ResourceEventType::ScaleProduction:
-                if (!std::isfinite(stock.productionPerDay * change.value))
+                if (!std::isfinite(production * change.value))
                     throw std::invalid_argument("Production event overflow");
-                stock.productionPerDay *= change.value;
+                production *= change.value;
                 break;
             default:
                 throw std::invalid_argument("Unknown resource event type");
@@ -353,13 +580,19 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         }
         if (event.stage == Stage::Construction) {
             const auto& facility = construction[event.order];
+            // Settle all life-support exposure before adding new population.
+            for(const auto& [resource,stock]:result.stocks.at(facility.planet)) {
+                (void)stock; advanceStock(facility.planet,resource,event.time);
+            }
             auto addProduction = [&](ResourceType resource,double gain) {
                 if (gain == 0) return;
                 advanceStock(facility.planet,resource,event.time);
                 auto& stock = result.stocks.at(facility.planet).at(resource);
-                if (!std::isfinite(stock.productionPerDay+gain))
+                auto& held=quarantined[facility.planet];
+                auto& production=held.contains(resource) ? held.at(resource).productionPerDay : stock.productionPerDay;
+                if (!std::isfinite(production+gain))
                     throw std::overflow_error("Facility production overflow");
-                stock.productionPerDay += gain;
+                production += gain;
             };
             const auto populationGain = static_cast<std::uint64_t>(facility.populationImpact);
             auto& population = result.population.at(facility.planet);
@@ -368,18 +601,28 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             auto& importance = result.strategicImportance.at(facility.planet);
             if (!std::isfinite(importance+facility.strategicValue))
                 throw std::overflow_error("Facility strategic value overflow");
+            if(!std::isfinite(result.populationExpected.at(facility.planet)+facility.populationImpact) ||
+                !std::isfinite(result.populationPotential+facility.populationImpact) ||
+                !std::isfinite(result.technology.at(facility.planet)+facility.technologyImpact) ||
+                !std::isfinite(result.defense.at(facility.planet)+facility.defenseImpact))
+                throw std::overflow_error("Facility demographic or technology overflow");
             addProduction(facility.resource,facility.resourceImpact);
             addProduction(ResourceType::Energy,facility.energyImpact);
             population += populationGain;
+            result.populationExpected.at(facility.planet)+=facility.populationImpact;
+            result.populationPotential+=facility.populationImpact;
+            result.technology.at(facility.planet)+=facility.technologyImpact;
+            result.defense.at(facility.planet)+=facility.defenseImpact;
             importance += facility.strategicValue;
             result.completedFacilities.push_back(facility.id);
             continue;
         }
         if (event.stage == Stage::Response) {
             if (event.time >= endTime) continue;
+            const auto change = responseTargets[event.order];
+            if(quarantined[change.planet].contains(change.resource)) continue;
             const auto responseStart = std::chrono::steady_clock::now();
             ++result.responseAttempts;
-            const auto& change = resourceEvents[event.order];
             // Sync only the changed resource; donor snapshots need current stock.
             for (auto& [planet, resources] : result.stocks) {
                 if (!resources.contains(change.resource)) continue;
@@ -407,10 +650,10 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             std::vector<Spacecraft> freeShips;
             for (const auto& initial : *fleet) {
                 const auto& ship = result.spacecraft.at(initial.id);
-                if (!committedShips.contains(ship.id) && !busy.contains(ship.id) &&
+                if (!ship.destroyed && !committedShips.contains(ship.id) && !busy.contains(ship.id) &&
                     ship.availableAt <= event.time) freeShips.push_back(ship);
             }
-            while (byId.contains(nextMissionId)) {
+            while (reservedMissionIds.contains(nextMissionId)) {
                 if (nextMissionId == std::numeric_limits<Id>::max())
                     throw std::overflow_error("Mission ID space exhausted");
                 ++nextMissionId;
@@ -422,6 +665,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             result.responseNodes += response.nodes;
             result.responseCandidates += response.candidates;
             if (response.mission) {
+                reservedMissionIds.insert(response.mission->id);
                 byId.emplace(response.mission->id,*response.mission);
                 result.responseMissions.push_back(*response.mission);
                 result.responseAssignments.push_back(*response.assignment);
@@ -453,12 +697,14 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
         };
         if (event.stage == Stage::Departure) {
             std::string reason;
-            if (busy.contains(ship->id) || ship->availableAt > event.time)
+            if (ship->destroyed || busy.contains(ship->id) || ship->availableAt > event.time)
                 reason = "Spacecraft unavailable";
             else if (ship->location != journey.start)
                 reason = "Spacecraft at a different location";
             else if (ship->cargoCapacity < mission.cargoAmount)
                 reason = "Cargo exceeds spacecraft capacity";
+            else if ((ship->capabilities & mission.requiredCapabilities)!=mission.requiredCapabilities)
+                reason = "Required spacecraft capability missing";
             else if (ship->fuel < journey.approachFuel + journey.deliveryFuel)
                 reason = "Insufficient fuel";
             for (const auto routeId : journey.assignment.routeIds)
@@ -484,7 +730,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             auto& source = result.stocks.at(mission.origin);
             const auto stock = source.find(mission.cargoType);
             if (stock != source.end()) advanceStock(mission.origin, mission.cargoType, event.time);
-            if (stock == source.end() || stock->second.stored < mission.cargoAmount) {
+            if (stock == source.end() || quarantined[mission.origin].contains(mission.cargoType) || stock->second.stored < mission.cargoAmount) {
                 ++result.failed;
                 finishedMissions.insert(event.id);
                 result.failureReasons.emplace(event.id, "Insufficient source stock");
@@ -509,7 +755,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             }
             auto& destination = result.stocks.at(mission.destination);
             const auto stock = destination.find(mission.cargoType);
-            if (stock == destination.end()) {
+            if (stock == destination.end() || quarantined[mission.destination].contains(mission.cargoType)) {
                 result.failureReasons.emplace(event.id, "Destination resource storage missing");
                 result.waste += mission.cargoAmount;
                 ++result.failed;
@@ -539,6 +785,10 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             advanceStock(planet, resource, endTime);
         }
     result.elapsedHours = endTime;
+    for(const auto& [id,alive]:result.populationExpected) {
+        result.survivingPopulation+=alive;
+        result.population[id]=alive>=static_cast<double>(UINT64_MAX) ? UINT64_MAX : static_cast<std::uint64_t>(alive);
+    }
     return result;
 }
 } // namespace chronos

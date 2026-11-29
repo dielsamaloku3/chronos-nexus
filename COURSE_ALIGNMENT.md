@@ -1,29 +1,21 @@
 # Course alignment
 
-The main demonstration will use techniques present in the course material supplied for this project. Each algorithm is kept small enough to explain with its input, steps, correctness idea, and complexity.
+Chronos Nexus connects course techniques to concrete planning subproblems. The [README](README.md) gives the mathematical model, pseudocode, correctness arguments, complexity and measured results; the [requirement audit](REQUIREMENTS_CHECKLIST.md) maps all eighteen project requirements to evidence.
 
-| Course topic | Chronos Nexus use | Planned evidence |
+| Course topic | Implemented use | Evidence |
 |---|---|---|
-| Graph representations and traversals | Galaxy adjacency list; BFS reachability and hop distances; DFS exploration | Visited-node order and `O(V + E)` traversal analysis |
-| Weighted graphs and shortest paths | Dijkstra for travel routes | Mission-specific nonnegative edge costs and path reconstruction |
-| Minimum spanning tree | Kruskal to propose a low-total-distance undirected backbone | Sorted edges, cycle avoidance, and `O(E log E)` analysis |
-| Insertion and merge sort | Order urgent missions by deadline/priority, comparing a simple method with a scalable one | Best/worst and space complexity comparison |
-| Dynamic programming / knapsack | Choose infrastructure under a budget | Recurrence, 0/1 choice, and `O(nB)` time/space |
-| NP and job scheduling | Build a practical greedy deadline-aware mission schedule and state where it can miss a better schedule | Heuristic assumptions and bounded search cost |
-| Algorithm analysis | Count graph visits and candidate checks; document asymptotic bounds | Theoretical cost separated from any future measurements |
+| Graph representations and traversals | Directed adjacency lists, BFS reachability/nearby-ship search, iterative DFS | Teaching demo, graph search counters and topology experiments |
+| Weighted shortest paths | Dijkstra with mission-dependent distance, fuel, time, risk and reliability costs | Fleet constraints, route repair and weighted path tests |
+| Minimum spanning trees | Kruskal's undirected infrastructure backbone in the teaching demo | Disjoint-set cycle avoidance; directed travel remains separate |
+| Sorting | Insertion sort for small mission queues and merge sort for larger queues | Deadline/priority ordering used by the scheduler |
+| Dynamic programming | Exact 0/1 knapsack for additive facility selection | Exhaustive small-instance oracle tests and timed construction |
+| Approximation | Density packing compared with the best affordable single facility | Nonnegative additive knapsack 1/2 guarantee and regression tests |
+| Greedy and heuristic design | Feasible mission scheduling, reverse-BFS candidate restriction, shortage-urgency repair | Equal-budget all-ships/nearby comparisons at all four sizes |
+| Local search and hybrid methods | Greedy seed, priority seed, randomized swaps, constraint checks and incumbent retention | Twelve paired topology/seed comparisons and convergence traces |
+| Network flow | Independent minimum-cost-flow resource allocator with residual reverse arcs | Flow conservation and rerouting oracle cases; not a joint fleet/time optimum |
+| Dynamic algorithms | Reverse dependency indexes, ship-chain invalidation and generation-based cancellation | Route/world-event tests and preserved unaffected commitments |
+| Complexity and experimental analysis | Best/worst bounds, no unsupported distributional average claims, time/memory/search measurements | 65-run evaluation and 19 passing test groups |
 
-The source PDFs also cover string matching, numerical, and parallel algorithms. They will not be inserted into the main simulator because the current requirements do not need them. The earlier minimum-cost-flow prototype remains separate from the course-aligned demonstration until that topic is covered in class.
+The at-least-three-techniques requirement is met by meaningful routing, scheduling and development components; traversal demonstrations are supplementary. The modified nearby-ship heuristic is documented with its motivation, counterexamples and measured quality/computation tradeoffs. It is not claimed to be universally novel or globally optimal.
 
-## Eleven planned commits
-
-1. Record the course-to-project map and keep scratch work out of Git.
-2. Add breadth-first traversal and minimum-hop reachability for logistics.
-3. Add depth-first connectivity checks for isolated colonies.
-4. Add Kruskal planning for a low-distance infrastructure backbone.
-5. Add insertion sort for small urgent mission queues.
-6. Add merge sort for large mission queues and compare the costs.
-7. Add a greedy, deadline-aware spacecraft scheduler using route plans.
-8. Add greedy per-resource dispatch using route costs and capacities.
-9. Connect the dynamic-programming knapsack to facility impact values.
-10. Add event-based invalidation and re-planning for affected missions.
-11. Integrate the course algorithms in the demo and document assumptions and complexity.
+String matching, numerical methods and parallel computing are not inserted merely to reproduce every course topic: the supplied project specification does not require them. The system's assumptions and limitations are part of the analysis and should be explained during presentation.

@@ -1,0 +1,4 @@
+time_hours,type,ship,until_hours
+4,destroy,1,0
+8.5,fail_until,2,12
+12,restore,2,0

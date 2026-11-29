@@ -11,7 +11,8 @@ namespace chronos {
 // hand at the donor so the delivery does not depend on future production.
 inline void appendShortageMissions(
     const Galaxy& galaxy, const std::vector<ResourceForecast>& forecasts,
-    const std::vector<Spacecraft>& ships, TimePoint now, std::vector<Mission>& missions) {
+    const std::vector<Spacecraft>& ships, TimePoint now, std::vector<Mission>& missions,
+    const std::unordered_set<Id>& reservedIds = {}) {
     std::vector<ResourceForecast> shortages;
     for (const auto& forecast : forecasts) {
         if (forecast.projectedStock < 0 && std::isfinite(forecast.daysUntilShortage))
@@ -32,7 +33,7 @@ inline void appendShortageMissions(
         maxSpeed = std::max(maxSpeed, ship.speed);
     }
     if (maxSpeed == 0) return;
-    std::unordered_set<Id> missionIds;
+    std::unordered_set<Id> missionIds = reservedIds;
     std::unordered_map<ResourceType, std::unordered_map<Id, double>> reserved;
     for (const auto& mission : missions) {
         missionIds.insert(mission.id);
@@ -75,10 +76,15 @@ inline void appendShortageMissions(
             }
         }
         if (bestAmount <= 0.0) continue;
-        while (missionIds.contains(nextId)) ++nextId;
-        missions.push_back({nextId++, bestDonor, shortage.planet, shortage.resource,
-            bestAmount, deadline, recipient.strategicImportance,
-            recipient.strategicImportance, 0.0});
+        while (missionIds.contains(nextId)) {
+            if(nextId == std::numeric_limits<Id>::max())
+                throw std::overflow_error("Mission ID space exhausted");
+            ++nextId;
+        }
+        missionIds.insert(nextId);
+        missions.push_back({nextId, bestDonor, shortage.planet, shortage.resource,
+            bestAmount, deadline, recipient.strategicImportance * recipientStock.importance,
+            recipient.strategicImportance * recipientStock.importance, 0.0});
         reserved[shortage.resource][bestDonor] += bestAmount;
     }
 }

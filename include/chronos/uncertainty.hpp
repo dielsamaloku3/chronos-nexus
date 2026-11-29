@@ -24,7 +24,8 @@ inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
     double maxDelay, std::uint32_t seed,
     const std::vector<ResourceEvent>& events = {},
     const std::vector<FacilityOption>& construction = {},
-    const std::vector<TimedRouteEvent>& routeEvents = {}) {
+    const std::vector<TimedRouteEvent>& routeEvents = {},
+    const std::vector<WorldEvent>& worldEvents = {}, bool civilizationObjective = false) {
     if(count==0 || count>1000 || !std::isfinite(maxDelay) || maxDelay<0 || maxDelay>10 ||
        !std::isfinite(horizon) || horizon<0)
         throw std::invalid_argument("Invalid uncertainty parameters");
@@ -66,8 +67,10 @@ inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
             assignment.arrival=assignment.departure+duration;
             available[assignment.spacecraftId]=assignment.arrival;
         }
-        const auto execution=executeDeliveries(scenario,missions,replay,&fleet,events,result.commonHorizon,{},construction,routeEvents);
-        const auto score=evaluatePlan(missions,execution).score;
+        const auto execution=executeDeliveries(scenario,missions,replay,&fleet,events,result.commonHorizon,{},construction,routeEvents,worldEvents);
+        auto evaluated=missions;
+        evaluated.insert(evaluated.end(),execution.eventMissions.begin(),execution.eventMissions.end());
+        const auto score=civilizationObjective ? scoreCivilization(galaxy,evaluated,execution).quality : evaluatePlan(evaluated,execution).score;
         result.samples.push_back({score,execution.completed,execution.failed,execution.delivered,execution.unmetConsumption});
         const double delta=score-mean;
         mean+=delta/static_cast<double>(sample+1);

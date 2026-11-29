@@ -20,6 +20,8 @@ public:
     bool addPlanet(Planet planet);
     bool addRoute(Route route);
     bool setResourceStock(Id planet, ResourceType resource, ResourceStock stock);
+    bool setPlanetDetails(Id planet, double x, double y, double technology,
+                          double defense, LocationKind kind);
     bool setRouteAvailability(Id routeId, bool available);
     bool updateRoute(Id routeId, const Route& replacement);
 

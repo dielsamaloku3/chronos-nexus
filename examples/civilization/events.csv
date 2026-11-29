@@ -1,0 +1,3 @@
+time_hours,type,planet,resource,value
+6,scale_production,2,Food,0.4
+18,set_consumption,2,Medicine,12
