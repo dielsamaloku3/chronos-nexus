@@ -1,3 +1,4 @@
+#include "chronos/selective_planner.hpp"
 #include "chronos/plan_export.hpp"
 #include "chronos/uncertainty.hpp"
 #include "chronos/hybrid_planner.hpp"
@@ -68,7 +69,7 @@ int main(int argc, char** argv) {
         std::cout << "Chronos Nexus: C++20 civilization planning and simulation\n"
           << "Usage: chronos_nexus --dataset DIRECTORY [options]\n"
           << "  --until-hours H --forecast-days D --react-to-events\n"
-          << "  --construction-budget N --planner greedy|hybrid|auto\n"
+          << "  --construction-budget N --planner greedy|hybrid|selective|auto\n"
           << "  --objective civilization|operational (default civilization)\n"
           << "  --search-evaluations N --search-ms MS --seed N\n"
           << "  --candidate-ships K (0 = all) --no-route-cache\n"
@@ -173,8 +174,8 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("Use --dataset DIRECTORY [--forecast-days DAYS] [--until-hours HOURS] [--summary] [--report FILE] [--no-route-cache] [--react-to-events] [--construction-budget AMOUNT]");
             if (reactToEvents && !untilHours)
                 throw std::invalid_argument("--react-to-events requires --until-hours");
-            if (planner != "greedy" && planner != "hybrid" && planner != "auto")
-                throw std::invalid_argument("Planner must be greedy, hybrid or auto");
+            if (planner != "greedy" && planner != "hybrid" && planner != "selective" && planner != "auto")
+                throw std::invalid_argument("Planner must be greedy, hybrid, selective or auto");
             if(uncertaintySamples && !untilHours) throw std::invalid_argument("Uncertainty tests require --until-hours");
             if(!uncertaintyReport.empty() && !uncertaintySamples) throw std::invalid_argument("Uncertainty report requires positive sample count");
             if (planner != "greedy" && !untilHours)
@@ -225,7 +226,10 @@ int main(int argc, char** argv) {
             auto* budget=hasPlanningBudget ? &planningBudget : nullptr;
             chronos::HybridResult search;
             chronos::MissionSchedule schedule;
-            if (planner == "hybrid") {
+            if (planner == "selective") {
+                search=chronos::planSelective(data.galaxy,data.ships,data.missions,*untilHours,hybridOptions,cacheDeliveryRoutes,selectedFacilities,budget,candidateShips);
+                schedule=std::move(search.schedule);
+            } else if (planner == "hybrid") {
                 search = chronos::planHybrid(data.galaxy,data.ships,data.missions,*untilHours,
                     hybridOptions,cacheDeliveryRoutes,selectedFacilities,budget,candidateShips);
                 schedule = std::move(search.schedule);

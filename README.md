@@ -6,7 +6,58 @@ This README is the technical report. Exact schemas are in [Input and output form
 
 ## Build, test and run
 
-The optimizer needs a C++20 compiler. PowerShell 7 runs the dataset generator and integration scripts. Python with matplotlib is needed only to regenerate figures.
+### Local visual control panel
+
+The interface in `visual/` uses HTML/CSS/JavaScript. The Python standard-library
+bridge runs the real C++ executable; no optimization is reimplemented in the
+browser and no Python package installation is required. Build the current source,
+then run:
+
+```powershell
+./tools/Start-Visual.ps1 -Python python -Executable ./build/chronos_nexus.exe
+```
+
+Open `http://127.0.0.1:8765`. The panel selects a dataset and algorithm, runs a plan,
+compares it with all-ships greedy under identical search limits, lists timed events
+and highlights an exported mission path. Its graph is a schematic overview, not
+an animation of actual intermediate ship positions. It shows at most 120 places,
+800 edges and 500 mission rows; summary statistics cover the complete input.
+Released colonies are labelled by release time. Initial graphs are not built
+from this visual overview; the C++ optimizer still does not see future events.
+
+The server binds only to loopback, accepts only preset datasets/planners and
+serializes executions. Each C++ run has a 45-second subprocess timeout; this UI
+timeout is separate from the documented Windows committed-memory supervisor.
+Generated runs are kept in ignored `work/visual-runs`. Stop with Ctrl+C.
+`python tests/test_visual_server.py` checks a running server's real C++ results,
+invalid input, cross-origin rejection and static-path restrictions.
+
+### Stock-aware selective planning
+
+`--planner selective --candidate-ships 8 --until-hours 240` adds a bounded
+portfolio: evaluate a no-action reference, rank jobs by mission utility and
+recipient deficit, admit a subset using donor stock after reserving its own net
+consumption through the horizon, then construct a feasible nearby-ship plan.
+If search budget remains, try the unrestricted priority order too. All candidates
+are scored against the **complete original mission set**, so rejecting jobs does
+not remove them from the denominator. Keep the highest-quality known-state plan.
+The same queue-pop/candidate budget is shared across constructions. Fixed
+portfolio evaluation is independent of hybrid's `--search-evaluations` and
+`--search-ms`; `--planner-ms` remains the cooperative routing/scheduling limit.
+
+There is a known-state no-action quality floor, not a guarantee to beat the
+deadline-order baseline or future-event execution. Conservative donor reserves
+can exclude useful jobs that could rely on later production. Ranking adds
+`O(M log M + V log V + R)` work and `O(M+R)` storage, plus up to two ordinary
+scheduler executions and three simulation evaluations. Numerical roundoff uses
+the same tolerance as hybrid incumbent replacement.
+
+[Measured comparison and limitations](docs/experiments/selective-summary.md)
+records improved Small/Large quality, a slight Medium regression, and the
+Extreme no-action outcome. The UI exposes these tradeoffs rather than assuming
+the new method is universally better.
+
+The optimizer needs a C++20 compiler. PowerShell 7 runs the dataset generator and integration scripts. Python is also used by the optional visual bridge; matplotlib is needed only to regenerate figures.
 
 The verified Windows build uses GCC 15.2.0:
 

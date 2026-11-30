@@ -20,7 +20,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test_name inventory fleet repair resource_event simulation reactive construction hybrid uncertainty optimization route_event metadata score world_event)
+    foreach(test_name inventory fleet repair resource_event simulation reactive construction hybrid uncertainty optimization route_event metadata score world_event selective)
         add_executable(${test_name}_test tests/${test_name}_test.cpp src/galaxy.cpp src/optimization.cpp)
         target_include_directories(${test_name}_test PRIVATE include)
         # Assertions are test checks and must remain active in Release builds.
