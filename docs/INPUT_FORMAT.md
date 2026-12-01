@@ -264,3 +264,13 @@ event-insertion outcome.
 The Windows supervisor additionally writes `budget-status.json`, captured stdout
 and stderr, and an explicitly empty `fallback-plan.json`. On an interrupted or
 failed run, inspect status before using any partial CSVs from the child.
+
+
+### Initial forecast search counters
+
+The report appends `forecast_search_nodes`, `forecast_candidates` and
+`forecast_stop`. Above 1,000 planets these describe the separately bounded
+initial shortage donor search. `disabled` means no forecast option was supplied;
+`complete` means no shared cap stopped it (nearby-donor pruning still applies);
+`nodes`, `candidates`, `time` identify exhaustion. These counters are separate
+from scheduler and reactive-repair counters.

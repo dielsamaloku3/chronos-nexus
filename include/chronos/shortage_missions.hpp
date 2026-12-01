@@ -12,7 +12,8 @@ namespace chronos {
 inline void appendShortageMissions(
     const Galaxy& galaxy, const std::vector<ResourceForecast>& forecasts,
     const std::vector<Spacecraft>& ships, TimePoint now, std::vector<Mission>& missions,
-    const std::unordered_set<Id>& reservedIds = {}) {
+    const std::unordered_set<Id>& reservedIds = {},
+    SearchBudget* budget = nullptr, std::size_t donorLimit = 0) {
     std::vector<ResourceForecast> shortages;
     for (const auto& forecast : forecasts) {
         if (forecast.projectedStock < 0 && std::isfinite(forecast.daysUntilShortage))
@@ -42,7 +43,13 @@ inline void appendShortageMissions(
 
     Id nextId = 1;
     const auto planetIds = galaxy.planetIds();
+    std::unordered_map<Id,std::vector<Id>> incoming;
+    if(donorLimit) for(auto id:planetIds) for(auto rid:galaxy.outgoingRoutes(id)) {
+        const auto* route=galaxy.findRoute(rid);
+        if(route && route->available) incoming[route->to].push_back(id);
+    }
     for (const auto& shortage : shortages) {
+        if(budget && !budget->check()) break;
         const auto& recipient = *galaxy.findPlanet(shortage.planet);
         const auto& recipientStock = recipient.resources.at(shortage.resource);
         const double deadline = now + 24.0 * shortage.daysUntilShortage;
@@ -52,7 +59,26 @@ inline void appendShortageMissions(
         double bestAmount = 0.0;
         Id bestDonor{};
 
-        for (const Id donorId : planetIds) {
+        std::vector<Id> nearbyDonors;
+        if(donorLimit) {
+            std::queue<Id> queue; queue.push(shortage.planet);
+            std::unordered_set<Id> visited{shortage.planet};
+            std::size_t expanded=0;
+            while(!queue.empty() && nearbyDonors.size()<donorLimit && expanded<2048) {
+                if(budget && !budget->node()) break;
+                const auto id=queue.front();queue.pop();++expanded;
+                const auto& stocks=galaxy.findPlanet(id)->resources;
+                if(id!=shortage.planet) if(auto it=stocks.find(shortage.resource);it!=stocks.end()) {
+                    const double reserve=std::max(0.0,it->second.consumptionPerDay-it->second.productionPerDay)*shortage.daysUntilShortage;
+                    if(it->second.stored-reserve-reserved[shortage.resource][id]>0) nearbyDonors.push_back(id);
+                }
+                if(auto it=incoming.find(id);it!=incoming.end()) for(auto from:it->second)
+                    if(visited.insert(from).second) queue.push(from);
+            }
+        }
+        const auto& donors=donorLimit ? nearbyDonors : planetIds;
+        for (const Id donorId : donors) {
+            if(budget && !budget->candidate()) break;
             if (donorId == shortage.planet) continue;
             const auto& stocks = galaxy.findPlanet(donorId)->resources;
             const auto stock = stocks.find(shortage.resource);
@@ -65,7 +91,7 @@ inline void appendShortageMissions(
                 donorStock.stored - reserve - reserved[shortage.resource][donorId]);
             if (amount <= 0.0) continue;
             const auto route = galaxy.shortestRoute(donorId, shortage.planet,
-                RouteWeights{.time = 1.0}, nullptr, amount);
+                RouteWeights{.time = 1.0}, nullptr, amount, budget);
             if (!route.plan || now + route.plan->travelHours / maxSpeed > deadline) continue;
             const double cost = route.plan->weightedCost;
             if (amount > bestAmount || (amount == bestAmount &&

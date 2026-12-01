@@ -20,7 +20,7 @@ foreach ($name in @('galaxy','optimization')) {
 if ($LASTEXITCODE -ne 0) { throw 'Application build failed' }
 Write-Output 'Application compiled'
 if (!$SkipTests) {
-    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective')) {
+    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective','forecast_budget')) {
         $test = Join-Path $BuildDirectory "$name-test.exe"
         & $Compiler @common "$projectDirectory/tests/${name}_test.cpp" @objects -o $test
         if ($LASTEXITCODE -ne 0) { throw "$name build failed" }

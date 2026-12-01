@@ -17,20 +17,29 @@ then run:
 ./tools/Start-Visual.ps1 -Python python -Executable ./build/chronos_nexus.exe
 ```
 
-Open `http://127.0.0.1:8765`. The panel selects a dataset and algorithm, runs a plan,
-compares it with all-ships greedy under identical search limits, lists timed events
-and highlights an exported mission path. Its graph is a schematic overview, not
-an animation of actual intermediate ship positions. It shows at most 120 places,
-800 edges and 500 mission rows; summary statistics cover the complete input.
-Released colonies are labelled by release time. Initial graphs are not built
-from this visual overview; the C++ optimizer still does not see future events.
+Open `http://127.0.0.1:8765`. Choose a dataset and run Auto. The page first
+explains input sizes, then the completed/failed/unassigned outcome. Separate
+views expose missions, resources, ships, construction, forecasts, replanning,
+population, events and performance. Tables use 50-row pages with primary-ID
+search, mission-status filtering and complete CSV downloads. Clicking a mission
+loads its approach/delivery path from the full graph, even beyond the first
+120 locations; only the drawing is capped at 120 places and 800 edges.
 
-The server binds only to loopback, accepts only preset datasets/planners and
-serializes executions. Each C++ run has a 45-second subprocess timeout; this UI
-timeout is separate from the documented Windows committed-memory supervisor.
-Generated runs are kept in ignored `work/visual-runs`. Stop with Ctrl+C.
-`python tests/test_visual_server.py` checks a running server's real C++ results,
-invalid input, cross-origin rejection and static-path restrictions.
+Quick mode uses two million search pops and 10,000 ship checks; extended mode
+uses eight million and 400,000. Both have a 20-second cooperative scheduler limit
+and a 60-second child-process timeout. The comparison uses identical settings
+for all-ships Greedy and the selected method. The server binds only to loopback,
+accepts preset datasets and serializes executions. Memory is measured; this UI
+does not replace the Windows committed-memory supervisor. Runs are stored in
+ignored `work/visual-runs`. Stop a foreground server with Ctrl+C; `-Background`
+starts a hidden server and `-OpenBrowser` opens its page on Windows. Starting the
+launcher again reuses a running server instead of failing on an occupied port.
+
+`python tests/test_visual_server.py` checks real C++ results, all exported tables,
+mission detail, downloads, input validation and origin/path restrictions.
+[Latest review and Extreme measurements](docs/REVIEW.md) distinguish corrections,
+validation and remaining limitations. The full 21-group C++/CLI/supervisor suite
+passed on 1 December 2026; the earlier 19-group result below is historical.
 
 ### Stock-aware selective planning
 
@@ -193,7 +202,17 @@ return incumbent
 
 Retaining the baseline proves nondecreasing known-state quality, not global optimality or improvement after unseen events. Known construction completions are included. Future route/resource/world events are hidden from candidate evaluation; future mission IDs are only reserved against collisions.
 
-`--planner auto` uses hybrid for at most 200 missions, at most 20,000 routes and positive hybrid time; otherwise greedy, with K=8 unless explicitly overridden. Infrastructure separately selects by estimated DP size. This is a rule-based meta-optimization layer, not learned optimization; its thresholds are conservative policies, not universal optima.
+`--planner auto` uses hybrid for at most 200 missions, at most 20,000 routes and positive hybrid time; otherwise greedy, with K=8 below 10,000 missions and K=1 for queues of at least 10,000, unless explicitly overridden. The narrower large-queue policy spreads a finite search budget over more missions; it can miss a feasible alternative ship. Infrastructure separately selects by estimated DP size. This is a rule-based meta-optimization layer, not learned optimization; its thresholds are conservative policies, not universal optima.
+
+### Bounded initial shortage planning
+
+For more than 1,000 planets the CLI builds a reverse adjacency index and considers
+up to 16 nearby stocked donors per threatened stock (at most 2,048 reverse-BFS
+expansions). A separate shared 200,000-pop / 10,000-donor / two-second cooperative
+budget bounds this initial supply search. Forecast values remain complete;
+preventive missions can be partial. The report discloses forecast search counters
+and stop reason. Smaller inputs retain exhaustive donor consideration. See the
+[review](docs/REVIEW.md) for complexity, guarantees and limitations.
 
 ## Dynamic execution and repair
 

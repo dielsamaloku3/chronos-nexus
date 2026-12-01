@@ -202,6 +202,8 @@ int main(int argc, char** argv) {
             const auto suppliedMissions = data.missions.size();
             std::size_t predictedShortages = 0;
             std::vector<chronos::ResourceForecast> initialForecasts;
+            chronos::SearchBudget forecastBudget;
+            const bool boundedForecast=data.galaxy.planetCount()>1000;
             if (forecastDays) {
                 const double horizon = *forecastDays;
                 initialForecasts = chronos::forecastResources(data.galaxy, horizon);
@@ -211,14 +213,20 @@ int main(int argc, char** argv) {
                 for(const auto& event : data.worldEvents)
                     if(const auto* added = std::get_if<chronos::MissionEvent>(&event.change))
                         reservedIds.insert(added->mission.id);
+                if(boundedForecast) {
+                    forecastBudget.maxNodes=200000;forecastBudget.maxCandidates=10000;
+                    forecastBudget.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+                }
                 chronos::appendShortageMissions(
-                    data.galaxy, initialForecasts, data.ships, 0.0, data.missions,reservedIds);
+                    data.galaxy, initialForecasts, data.ships, 0.0, data.missions,reservedIds,
+                    boundedForecast ? &forecastBudget : nullptr,boundedForecast ? 16 : 0);
             }
             const auto predicted = std::chrono::steady_clock::now();
             // Auto is a documented rule-based selector, not a learned optimizer.
             if (planner == "auto") {
                 const bool small=data.missions.size()<=200 && data.galaxy.routeCount()<=20000;
-                if(!small && !seen.contains("--candidate-ships")) candidateShips=8;
+                if(!small && !seen.contains("--candidate-ships"))
+                    candidateShips=data.missions.size()>=10000 ? 1 : 8; // Spread bounded search across large queues.
                 planner=small && hybridOptions.milliseconds>0 ? "hybrid" : "greedy";
             }
             if(plannerMilliseconds) planningBudget.deadline=std::chrono::steady_clock::now()+
@@ -353,7 +361,7 @@ int main(int argc, char** argv) {
             if (!reportPath.empty()) {
                 std::ofstream report(reportPath);
                 if (!report) throw std::runtime_error("Cannot open report: " + reportPath);
-                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective\n";
+                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective,forecast_search_nodes,forecast_candidates,forecast_stop\n";
                 report << std::setprecision(17)
                        << data.galaxy.planetCount() << ',' << data.galaxy.routeCount() << ','
                        << data.ships.size() << ',' << suppliedMissions << ','
@@ -389,7 +397,9 @@ int main(int argc, char** argv) {
                        << civilization.expansion << ',' << deliveries.energyConsumed << ',' << deliveries.populationLost << ',' << deliveries.eventMissions.size() << ','
                        << exploredStates << ',' << reduction << ',' << meanReplan << ',' << deliveries.repairCandidates << ','
                        << totalCandidates << ',' << (search.evaluations ? search.evaluations : 1) << ','
-                       << (hybridOptions.civilizationObjective ? "civilization" : "operational") << '\n';
+                       << (hybridOptions.civilizationObjective ? "civilization" : "operational") << ','
+                       << forecastBudget.nodes << ',' << forecastBudget.candidates << ','
+                       << (!forecastDays ? "disabled" : forecastBudget.stopReason.empty() ? "complete" : forecastBudget.stopReason) << '\n';
                 report.flush();
                 if (!report) throw std::runtime_error("Failed writing report: " + reportPath);
             }

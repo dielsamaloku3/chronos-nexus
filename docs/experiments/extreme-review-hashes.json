@@ -1,0 +1,16 @@
+{
+  "source_files": {
+    "src/main.cpp": "b833942eeedd23e9ee951eb2961f2ff670486c2eac10154050538e8c6fc6d412",
+    "include/chronos/shortage_missions.hpp": "4cb1e26a6bbd726b1412f9f56032d91e7304910867cd490657b8fbcc072e2dbd",
+    "include/chronos/mission_scheduler.hpp": "92238efc352a09d690d0b412a50e6bb60a61f268f836b1a6de631f46e83baf79",
+    "include/chronos/civilization_score.hpp": "56369f95a048aaf6d9c91c52e6d7878184e8f70063c1bd1fc6544935340187d1",
+    "tools/Run-ExtremeReview.ps1": "c632d73142b25dc91a86b1cfd329d5ad9a73048331a9152977ad49b339531309"
+  },
+  "dataset_files": {
+    "planets.csv": "a51262a9ec77d7df93e0a30e3cc7206c196f0a7eb6468744c77d2f8d2d1eb218",
+    "routes.csv": "3c21ef6013539f58b639cb813334d7753ea17ade1949fef0d26626c48c6c957c",
+    "spacecraft.csv": "4b9fcc5883361afc1ba72d91d08957071316da27eb66c2cc42b29fce03683276",
+    "missions.csv": "5224215a4d03c9f9b54d09c84d4b37e8182c20cac79223c127ca840d46759bfd"
+  },
+  "executable_sha256": "55daa84c86cc3cda044cc60ff86390b27397a821df45cc763bd1badd0d5cc6cf"
+}
