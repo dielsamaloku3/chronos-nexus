@@ -5,11 +5,11 @@ Audit date: 1 December 2026. Scope: the professor's supplied **Chronos Nexus: Au
 **Verified:** all 19 test groups passed on 26 November: 14 C++ suites, four PowerShell integration suites and the Windows supervisor suite. The source-only rebuild and integrated smoke test passed, 65 experiment runs completed, and all three figures were inspected. See [verification evidence](docs/experiments/final-validation.md).
 
 **Latest revision:** all 21 test groups passed on 1 December (16 C++ suites,
-four CLI integrations and the Windows supervisor), plus three Python integration
-groups. The result explorer exposes all exported domains with pagination and
-full downloads. Auto's large-queue policy and bounded shortage generation were
+four CLI integrations and the Windows supervisor). Auto's large-queue policy
+and bounded shortage generation were
 rechecked on Extreme. [Review, measured results and remaining limits](docs/REVIEW.md).
 This supplements the historical 65-run evidence; it does not rerun that matrix.
+The optional browser interface was removed on 2 December; execution and CSV exports remain available through the C++ command line.
 
 ## The 18 core requirements
 

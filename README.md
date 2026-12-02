@@ -6,41 +6,6 @@ This README is the technical report. Exact schemas are in [Input and output form
 
 ## Build, test and run
 
-### Local visual control panel
-
-The interface in `visual/` uses HTML/CSS/JavaScript. The Python standard-library
-bridge runs the real C++ executable; no optimization is reimplemented in the
-browser and no Python package installation is required. Build the current source,
-then run:
-
-```powershell
-./tools/Start-Visual.ps1 -Python python -Executable ./build/chronos_nexus.exe
-```
-
-Open `http://127.0.0.1:8765`. Choose a dataset and run Auto. The page first
-explains input sizes, then the completed/failed/unassigned outcome. Separate
-views expose missions, resources, ships, construction, forecasts, replanning,
-population, events and performance. Tables use 50-row pages with primary-ID
-search, mission-status filtering and complete CSV downloads. Clicking a mission
-loads its approach/delivery path from the full graph, even beyond the first
-120 locations; only the drawing is capped at 120 places and 800 edges.
-
-Quick mode uses two million search pops and 10,000 ship checks; extended mode
-uses eight million and 400,000. Both have a 20-second cooperative scheduler limit
-and a 60-second child-process timeout. The comparison uses identical settings
-for all-ships Greedy and the selected method. The server binds only to loopback,
-accepts preset datasets and serializes executions. Memory is measured; this UI
-does not replace the Windows committed-memory supervisor. Runs are stored in
-ignored `work/visual-runs`. Stop a foreground server with Ctrl+C; `-Background`
-starts a hidden server and `-OpenBrowser` opens its page on Windows. Starting the
-launcher again reuses a running server instead of failing on an occupied port.
-
-`python tests/test_visual_server.py` checks real C++ results, all exported tables,
-mission detail, downloads, input validation and origin/path restrictions.
-[Latest review and Extreme measurements](docs/REVIEW.md) distinguish corrections,
-validation and remaining limitations. The full 21-group C++/CLI/supervisor suite
-passed on 1 December 2026; the earlier 19-group result below is historical.
-
 ### Stock-aware selective planning
 
 `--planner selective --candidate-ships 8 --until-hours 240` adds a bounded
@@ -63,10 +28,9 @@ the same tolerance as hybrid incumbent replacement.
 
 [Measured comparison and limitations](docs/experiments/selective-summary.md)
 records improved Small/Large quality, a slight Medium regression, and the
-Extreme no-action outcome. The UI exposes these tradeoffs rather than assuming
-the new method is universally better.
+Extreme no-action outcome. The measurements document these tradeoffs; the new method is not universally better.
 
-The optimizer needs a C++20 compiler. PowerShell 7 runs the dataset generator and integration scripts. Python is also used by the optional visual bridge; matplotlib is needed only to regenerate figures.
+The optimizer needs a C++20 compiler. PowerShell 7 runs the dataset generator and integration scripts. Python with matplotlib is needed only to regenerate the experimental figures.
 
 The verified Windows build uses GCC 15.2.0:
 

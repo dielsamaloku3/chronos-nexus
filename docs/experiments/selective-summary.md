@@ -1,4 +1,4 @@
-# Selective planner and local interface — 30 November 2026
+# Selective planner — 30 November 2026
 
 The new selective method protects donor reserves, prioritizes weighted mission
 utility and recipient deficits, and evaluates proposed schedules against an
@@ -28,15 +28,8 @@ the defined score but supplies no missions; it does **not** resolve Extreme serv
 coverage. Better scalable admission/routing and score sensitivity remain useful
 future improvements.
 
-The local browser comparison defaults to all-ships greedy versus the selected
-method (selective uses eight ships); its choices are deliberate and differ from
-the equal-neighborhood ablation above. Both browser runs use the same input,
-horizon, construction/events settings and global search caps.
-
 Verification: the new C++ suite checks useful delivery, donor protection,
 no-action quality retention, budget exhaustion and full mission accounting.
-All four CLI integration suites passed against the new executable. The browser
-was inspected with real execution, baseline comparison and mission-path
-selection; the Python integration suite checks real results and invalid requests.
+All four CLI integration suites passed against the new executable.
 The preceding 19-group suite is documented separately; it is not silently
 relabelled as a full rerun of every old binary after this addition.

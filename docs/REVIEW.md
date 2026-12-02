@@ -2,13 +2,6 @@
 
 ## What was wrong
 
-The local server was no longer running when checked. The interface defaulted to
-selective planning, which can deliberately retain no-action, and it exposed only
-500 mission rows and a 120-location overview. It did not expose construction,
-forecasts, fleet state, population, or repair assignments, although these outputs
-already existed in C++. Therefore an empty or incomplete-looking page was not a
-reliable picture of implementation coverage.
-
 Initial shortage-mission generation also exhaustively searched all donors. That
 was inappropriate for large inputs. Auto used eight nearby ships for every large
 queue; with the same finite budget this spent too much search on early missions.
@@ -32,20 +25,15 @@ queue; with the same finite budget this spent too much search on early missions.
   cargo and donor-stock checks still apply. Budget exhaustion does not certify
   infeasibility. Index setup, sorting and input/output are outside the cooperative
   inner search timer; the process supervisor remains necessary for strict limits.
-- UI defaults to Auto and never supplies an overriding all-ships flag for it.
-  Quick mode uses 2,000,000 search pops / 10,000 ship checks; extended mode uses
-  8,000,000 / 400,000, both with 20-second cooperative scheduling and 60-second
-  whole-child timeout. **Extended versus quick is not an equal-budget comparison.**
-- The UI has 50-row pages, exact primary-ID search, mission-status filters, full
-  CSV downloads, and a route view reconstructed from the entire source graph.
-  It no longer implies that the first 120 planets are the simulated universe.
-  Mission paths include the ship's approach leg as well as the loaded delivery.
-- Construction, resources, fleet, forecasts, population, replanning and performance
-  are accessible. Empty outputs say why they may be empty. Scaling datasets have
-  no construction/events by design; use the integrated example for those features.
-- The UI measures resident memory; it does **not** impose the Windows committed-
-  memory cap. `Run-Budgeted.ps1` remains the tested entry point for that requirement.
-  Uncertainty stress testing remains available through the documented C++ CLI.
+- Quick measurements use 2,000,000 search pops / 10,000 ship checks; extended
+  measurements use 8,000,000 / 400,000, both with 20-second cooperative scheduling.
+  **Extended versus quick is not an equal-budget comparison.**
+- Construction, resources, fleet, forecasts, population and replanning are exported
+  with `--plan-output`; detailed performance is exported with `--report`.
+  Scaling datasets have no construction/events by design; use the integrated
+  example to exercise those features.
+- `Run-Budgeted.ps1` is the tested entry point for a strict Windows committed-memory
+  and process-time budget. Uncertainty stress testing is available through the CLI.
 
 ## New measurements
 
@@ -55,17 +43,16 @@ unchanged score formula. All three runs use the same rebuilt executable.
 
 | Method | Completed | Failed | Unassigned | Q | Compute s | Peak MiB | Stop |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Nearby 8, quick | 41067 | 3474 | 5459 | 63.904 | 8.41 | 498.1 | complete |
+| Nearby 8, quick | 1112 | 23 | 48865 | 53.761 | 3.64 | 464.9 | candidates |
 | Auto (nearby 1), quick | 8145 | 251 | 41604 | 55.481 | 3.77 | 470.7 | candidates |
-| Auto (nearby 1), extended | 1112 | 23 | 48865 | 53.761 | 3.64 | 464.9 | candidates |
+| Auto (nearby 1), extended | 41067 | 3474 | 5459 | 63.904 | 8.41 | 498.1 | complete |
 
 Raw results: [extreme-review.csv](experiments/extreme-review.csv).
 These are single development runs with uncontrolled background activity, not
 confidence intervals or a universal speedup claim. The fair quick comparison
 improves completion from 1,112 to 8,145 and Q from 53.761 to 55.481. Extended Auto
 completes 41,067 (82.134%), with 3,474 failures and 5,459 unassigned; it does not
-solve every mission. The browser also completed this case, including exports,
-in 8.85 seconds in a separate observed run. Timing varies across runs.
+solve every mission. Timing varies across runs.
 
 A separate Extreme test with two-day forecasting returned in about 5.1 seconds
 compute time, identified 1,304 threatened stocks and generated 23 preventive
@@ -97,19 +84,15 @@ distribution-free average-case improvement claim.
 
 All **21 groups** passed on this revision: 16 C++ suites (including new bounded
 forecast checks), four CLI integration suites and the Windows process-supervisor
-suite. Three Python integration groups passed: actual C++ output plus every
-export table, invalid input, and origin/path restrictions. Additional Extreme
-checks reached mission 50,000 and resource row 100,000, loaded the last pages,
-and resolved the complete path for mission 50,000 beyond the old overview.
-The browser was checked for construction decisions, Extreme execution, ID search,
-and mission explanation/path. JavaScript syntax and Git whitespace checks passed.
+suite. The optional browser interface and its Python integration tests were removed
+on 2 December 2026. The C++ algorithms, CSV outputs and measurements remain.
 
 The [18-requirement matrix](../REQUIREMENTS_CHECKLIST.md) still maps each mechanism
 to its code and tests. Required graph/routing, allocation/scheduling, construction,
 events/repair, forecasting, uncertainty, three technique families, modified
 heuristics, complexity, scaling and budget controls are present within their
-stated assumptions. UI visibility was a real gap and is now addressed; supporting
-a feature is distinct from proving strong quality on every hidden case.
+stated assumptions. Supporting a feature is distinct from proving strong quality
+on every hidden case.
 
 Remaining limitations: synthetic score/model calibration; no global optimality;
 possible lost opportunities from K=1 or donor filtering; initial unassigned jobs
