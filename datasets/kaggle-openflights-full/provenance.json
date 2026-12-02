@@ -1,0 +1,18 @@
+{
+  "source": "https://www.kaggle.com/datasets/open-flights/flight-route-database",
+  "upstream": "https://openflights.org/data.php",
+  "license": "ODbL 1.0; individual contents DbCL 1.0",
+  "sha256": "6D6B30CB67464D2F0C7891566464F281E3616EE5D6D55E8C5D171CC495A4BEDB",
+  "input_rows": 67663,
+  "invalid_or_self_rows": 424,
+  "duplicate_directed_pairs": 29966,
+  "unique_directed_pairs": 37273,
+  "selected_planets": 3330,
+  "selected_routes": 37273,
+  "missions": 5000,
+  "spacecraft": 1000,
+  "mission_selection": "spread",
+  "selection": "Top airports by total unique directed degree; ties by numeric airport ID; induced directed subgraph",
+  "observed": "Airport IDs/codes and directed connectivity only; historical network",
+  "simulated": "Population, food stocks/rates, importance, distance, time, fuel, risk, reliability, capacities, spacecraft and missions"
+}

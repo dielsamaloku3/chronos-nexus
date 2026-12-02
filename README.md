@@ -6,6 +6,41 @@ This README is the technical report. Exact schemas are in [Input and output form
 
 ## Build, test and run
 
+### Start here on Windows
+
+Double-click **Run-Chronos.cmd** in the project folder. It compiles the C++
+application when needed, generates the Extreme dataset inside the project, and
+prints numerical results in the terminal. The first run also includes compilation
+and generation time. The window stays open until you press a key.
+
+Requires PowerShell 7 (`pwsh`) and a C++20 compiler. The launcher finds `g++` on
+PATH or at `C:/msys64/ucrt64/bin/g++.exe`. From PowerShell 7, you can select a case:
+
+```powershell
+./Run-Chronos.ps1                       # Extreme: 100,000 planets, 1,000,000 routes
+./Run-Chronos.ps1 -Scenario Small       # Shorter teaching example
+./Run-Chronos.ps1 -Scenario KaggleFull  # All 3,330 airports, 37,273 unique routes
+./Run-Chronos.ps1 -Scenario Civilization # Events, forecasts and construction demo
+```
+
+Extreme uses 10,000 ships and 50,000 missions. Its data are synthetic; KaggleFull
+uses observed historical connectivity with simulated weights, 1,000 ships and
+5,000 missions. See [full-network provenance](datasets/kaggle-openflights-full/README.md).
+There is no need to download data for these commands: the Kaggle conversion is
+included, and synthetic data are generated locally with seed 42. No sibling
+folders are required. Generated data and each run's report/plan are saved under
+`work/`; the launcher prints their absolute paths. Build outputs and `work/` are
+excluded from Git.
+
+The default `auto` planner selects the bounded method for the dataset size.
+`-Budget quick` reduces search to 2 million queue pops and 10,000 candidates;
+the default extended budget allows 8 million and 400,000. Both have a cooperative
+20-second planning limit, not a whole-process deadline. Use
+`tools/Run-Budgeted.ps1` when a hard process time/memory limit is required.
+
+[Launcher validation and full-network measurements](docs/experiments/launcher-validation.md)
+record the verified Extreme run, import checks and full Kaggle comparison.
+
 ### Stock-aware selective planning
 
 `--planner selective --candidate-ships 8 --until-hours 240` adds a bounded
