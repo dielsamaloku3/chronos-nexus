@@ -17,7 +17,9 @@ struct UncertaintyResult {
 };
 // Stress-test a frozen plan without giving the planner future random outcomes.
 // Route outages are independent per edge per scenario and persist for that run.
-// Ship failure is independent per ship per run. Delays are uniform [0,maxDelay].
+// Ship failure is independent per ship per run. Each route's time is scaled by
+// a factor uniform in [1-maxEarlyFraction, 1+maxDelayFraction] (maxDelay when
+// the route has no own delay range).
 inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
     const std::vector<Spacecraft>& ships, const std::vector<Mission>& missions,
     const MissionSchedule& plan, double horizon, std::size_t count,
@@ -50,10 +52,13 @@ inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
         for(auto id:routes) {
             auto route=*scenario.findRoute(id);
             route.available=route.available && uniform()<route.reliability;
-            // A route's own delay range, when the data give one, replaces the
+            // A route's own range, when the data give one, replaces the
             // global maxDelay; scenario delays never exceed what the planner saw.
+            // The multiplier is uniform in [1-early, 1+spread]: a route can
+            // also be faster than planned (early = 0 gives the old [1, 1+spread]).
             const double spread=route.maxDelayFraction>0 ? route.maxDelayFraction : maxDelay;
-            route.travelHours*=1+uniform()*spread;
+            const double early=route.maxEarlyFraction;
+            route.travelHours*=1-early+uniform()*(early+spread);
             scenario.updateRoute(id,route);
         }
         auto fleet=orderedShips;

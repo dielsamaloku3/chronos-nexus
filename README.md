@@ -1,6 +1,6 @@
 # Chronos Nexus
 
-Chronos Nexus është një projekt në C++20 për lëndën **Dizajni dhe Analiza e Algoritmeve**. Ai planifikon dhe ekzekuton dërgesa resursesh ndërmjet planetëve, zgjedh infrastrukturë, parashikon mungesa dhe riparon vendimet e prekura kur galaktika ndryshon. Kombinon kërkimin në graf (Dijkstra, A* me pika referimi, kërkim Pareto), planifikimin greedy, programimin dinamik, rrjedhën me kosto minimale, kalitjen e simuluar (simulated annealing) dhe simulimin e drejtuar nga ngjarjet. Të gjithë algoritmet e optimizimit janë implementuar në këtë repo, pa ndonjë solver të jashtëm.
+Chronos Nexus është një projekt në C++20 për lëndën **Dizajni dhe Analiza e Algoritmeve**. Ai planifikon dhe ekzekuton dërgesa resursesh ndërmjet planetëve, zgjedh infrastrukturë, parashikon mungesa dhe riparon vendimet e prekura kur galaktika ndryshon. Kombinon kërkimin në graf (Dijkstra, A* me pika referimi, kërkim Pareto), planifikimin greedy, programimin dinamik, rrjedhën me kosto minimale, Branch and Bound ekzakt, kalitjen e simuluar (simulated annealing) dhe simulimin e drejtuar nga ngjarjet. Të gjithë algoritmet e optimizimit janë implementuar në këtë repo, pa ndonjë solver të jashtëm.
 
 Ky README është raporti teknik. Formati i saktë i të dhënave është te [Formati i hyrjes dhe daljes](docs/INPUT_FORMAT.md) (anglisht), lidhja me temat e lëndës te [Course alignment](COURSE_ALIGNMENT.md), dhe matjet e papërpunuara te [docs/experiments](docs/experiments/README.md). Modeli përdor supozime të qarta thjeshtuese dhe nuk pretendon plan global optimal të qytetërimit.
 
@@ -40,7 +40,7 @@ Skenarët sintetikë (Small deri Extreme) përdorin si parazgjedhje përmbajtjen
 
 Extreme përdor 1,500,000 rrugë, 20,000 anije dhe 100,000 misione (specifikimi kërkon 1,000,000+ rrugë dhe 50,000+ misione). Të dhënat janë sintetike. KaggleFull përdor lidhshmëri historike të vëzhguar me pesha të simuluara, 1,000 anije dhe 5,000 misione; shih [prejardhjen e rrjetit të plotë](datasets/kaggle-openflights-full/README.md). Nuk duhet shkarkuar asgjë: konvertimi i Kaggle është i përfshirë dhe të dhënat sintetike gjenerohen lokalisht me farën 42. Të dhënat e gjeneruara dhe raporti/plani i çdo ekzekutimi ruhen nën `work/`; lëshuesi shtyp shtigjet absolute. Daljet e build-it dhe `work/` përjashtohen nga Git.
 
-Planifikuesi `auto` zgjedh metodën e kufizuar sipas madhësisë. `-Budget quick` e kufizon kërkimin në 2 milionë nxjerrje nga radha dhe 10,000 kandidatë; buxheti i zgjeruar (parazgjedhje) lejon 16 milionë dhe 800,000. Të dy kanë kufi kooperativ planifikimi 20 sekonda, jo afat për të gjithë procesin. Për kufi të fortë kohe/memorie të procesit përdorni `tools/Run-Budgeted.ps1`.
+Planifikuesi `auto` zgjedh metodën sipas madhësisë, buxhetit të kohës dhe kostos së matur të një vlerësimi (shih [meta-optimizimin](#kërkimi-hibrid-dhe-meta-optimizimi)). `-Budget quick` e kufizon kërkimin në 2 milionë nxjerrje nga radha dhe 10,000 kandidatë; buxheti i zgjeruar (parazgjedhje) lejon 16 milionë dhe 800,000. Të dy kanë kufi kooperativ planifikimi 20 sekonda, jo afat për të gjithë procesin. Për kufi të fortë kohe/memorie të procesit përdorni `tools/Run-Budgeted.ps1`.
 
 [Validimi i lëshuesit dhe matjet e rrjetit të plotë](docs/experiments/launcher-validation.md) regjistrojnë ekzekutimin e verifikuar Extreme, kontrollet e importit dhe krahasimin e plotë Kaggle.
 
@@ -63,7 +63,7 @@ $env:Path='C:\msys64\ucrt64\bin;'+$env:Path
 ./build/chronos_nexus.exe --dataset ./examples/civilization --until-hours 48 --forecast-days 2 --react-to-events --construction-budget 20 --plan-output ./work/plan --report ./work/civilization.csv --summary
 ```
 
-Më 5 dhjetor 2026, pas ndryshimeve të fundit (A* me pika referimi, kërkimi Pareto, rrjedha për parashikimin, afatet robuste, kalitja e simuluar dhe grafi me vargje të dendura), **të gjitha 18 suitat C++** dhe **4 skriptet e integrimit** kaluan me GCC 15.2 nën Windows PowerShell 5.1. Suita e mbikëqyrësit të buxhetit (`BudgetTest.ps1`) kontrollon citimin e argumenteve në PowerShell 7, prandaj kërkon `pwsh`; në PowerShell 5.1 `Build-And-Test.ps1` e raporton si të anashkaluar. Ajo kaloi në [validimin përfundimtar](docs/experiments/final-validation.md) më 26 nëntor 2026 dhe ekzekutohet në CI në Windows. `-SkipTests` ndërton vetëm aplikacionin.
+Më 5 dhjetor 2026, pas ndryshimeve të fundit (A* me pika referimi, kërkimi Pareto, rrjedha për parashikimin me kosto të plotë transporti, afatet robuste, mbërritjet e hershme, Branch and Bound, riplanifikimi i plotë si bazë krahasimi, kalitja e simuluar dhe grafi me vargje të dendura), **të gjitha 19 suitat C++** dhe **4 skriptet e integrimit** kaluan me GCC 15.2 nën Windows PowerShell 5.1. Suita e mbikëqyrësit të buxhetit (`BudgetTest.ps1`) kontrollon citimin e argumenteve në PowerShell 7, prandaj kërkon `pwsh`; në PowerShell 5.1 `Build-And-Test.ps1` e raporton si të anashkaluar. Ajo kaloi në [validimin përfundimtar](docs/experiments/final-validation.md) më 26 nëntor 2026 dhe ekzekutohet në CI në Windows. `-SkipTests` ndërton vetëm aplikacionin.
 
 Jepet edhe një definicion CMake. Workflow-i i GitHub Actions (`.github/workflows/ci.yml`) ndërton me CMake dhe ekzekuton suitat C++ në Ubuntu, dhe `Build-And-Test.ps1` në Windows me PowerShell 7:
 
@@ -215,11 +215,14 @@ Reagimi ndaj ngjarjeve përpunon pranimet në pritje sipas radhës së mbërritj
 
 ```text
 burimi -> dhuruesi d      kapaciteti: stoku i tepërt i d (ruan konsumin neto të d për horizontin)
-dhuruesi d -> mungesa s   kapaciteti: min(tepricë, ngushtica e shtegut), kostoja: orët e shtegut
-mungesa s -> gryka        kapaciteti: njësitë që mungojnë te s, kostoja: K*(rëndësiaMax - rëndësia(s))
+dhuruesi d -> mungesa s   kapaciteti: min(tepricë, ngushtica e shtegut)
+                          kostoja: kostoja e peshuar e shtegut (distancë, karburant, kohë, rrezik, pasiguri)
+mungesa s -> gryka        kapaciteti: njësitë që mungojnë te s (jo më shumë se depoja), kostoja: K*(rëndësiaMax - rëndësia(s))
 ```
 
-Brinjët e dhuruesve vijnë nga një Dijkstra e kundërt për çdo mungesë (pesha kohe, krasitje sipas afatit, të shumtën 16 dhurues). Çdo njësi kalon saktësisht një brinjë drejt grykës, kështu që mes rrjedhave maksimale zgjidhësi minimizon orët e udhëtimit plus `K` herë rëndësinë e pambuluar. Dërgon sa më shumë dhe ia jep stokun e kontestuar mungesave më të rëndësishme. Rregulli greedy (`--forecast-allocation greedy`) merr një dhurues për mungesë sipas urgjencës: nuk mund ta ndajë një mungesë mes dhuruesve dhe mungesa e parë mund të marrë stokun që i duhej një më të rëndësishme.
+Kjo është formula e specifikimit **kosto transporti + penalitet mungese + rrezik + mbetje**: kostoja e brinjës së dhuruesit përmban transportin dhe rrezikun (profili standard i misioneve; ilaçet përdorin profilin emergjent që i jep peshë më të madhe kohës dhe rrezikut), brinja e grykës është penaliteti i mungesës, dhe kapaciteti i grykës, i kufizuar te depoja e marrësit, nuk lejon dërgesa që do të bëheshin mbetje. Brinjët e dhuruesve vijnë nga një Dijkstra e kundërt për çdo mungesë me të njëjtat pesha (krasitje sipas afatit në orë, të shumtën 16 dhurues). Kostot e brinjëve normalizohen në `[0,1)` dhe `K=1000`, kështu që mbulimi i një mungese më të rëndësishme fiton gjithmonë mbi një shteg më të lirë. Çdo njësi kalon saktësisht një brinjë drejt grykës, kështu që mes rrjedhave maksimale zgjidhësi minimizon koston e transportit dhe rrezikut plus `K` herë rëndësinë e pambuluar.
+
+**Qëndrueshmëria numerike.** Me kosto të mëdha (para normalizimit `K` arrinte `10^8`), gabimet e rrumbullakimit krijonin cikle negative shumë të vogla në grafin rezidual dhe SPFA nuk ndalonte (Medium-full ngecte). Tani toleranca e distancës është relative ndaj madhësisë së kostove dhe një nyje e përmirësuar më shumë se `V` herë nuk relaksohet më (mbrojtje nga ciklet negative). Dërgon sa më shumë dhe ia jep stokun e kontestuar mungesave më të rëndësishme. Rregulli greedy (`--forecast-allocation greedy`) merr një dhurues për mungesë sipas urgjencës: nuk mund ta ndajë një mungesë mes dhuruesve dhe mungesa e parë mund të marrë stokun që i duhej një më të rëndësishme.
 
 **Korrektësia.** Shtigjet më të shkurtra të njëpasnjëshme e mbajnë grafin rezidual pa cikle negative, kështu që rezultati është rrjedhë maksimale me kosto minimale mbi brinjët kandidate (16 dhurues për mungesë), jo mbi të gjithë dhuruesit. **Kostoja:** rrjeti ka `D+Z+2` nyje dhe `O(16Z)` brinjë; augmentimet SPFA kushtojnë `O(A*(D+Z)*16Z)`, plus Z kërkime të kufizuara.
 
@@ -251,7 +254,35 @@ kthe best
 
 Ecja mund të kalojë në renditje më të këqija për t'u larguar nga optimumet lokale, por `best` ndryshon vetëm me përmirësim strikt: kjo provon cilësi jo-zbritëse të gjendjes së njohur, jo optimalitet global. Temperaturat u akorduan në Small.
 
-`--planner auto` përdor hibridin për të shumtën 200 misione dhe 20,000 rrugë; përndryshe greedy me kërkimin e peshuar të anijeve të afërta, K=4 nën 10,000 misione dhe K=2 nga 10,000. Rrugëzimi ndjek të njëjtën ide: `auto` përdor A* me pika referimi deri në 20,000 lokacione dhe Dijkstra përtej. Furnizimi i parashikuar përdor rrjedhën me kosto minimale, dhe rrugët e ngarkuara të parealizueshme kalojnë te kërkimi Pareto. Kjo është një shtresë meta-optimizimi me rregulla, jo optimizim i mësuar; pragjet janë politika konservative.
+**Shtresa e meta-optimizimit (`--planner auto`).** Zgjedh algoritmin nga një model kostoje, jo vetëm nga madhësia:
+
+| Kushti | Zgjedhja | Pse |
+|---|---|---|
+| ≤ 8 misione, objektivi operacional | `exact` (Branch and Bound) | Optimumi i provuar gjendet në më pak se 1 s (tabela e B&B më poshtë) |
+| > 2,000 misione, > 20,000 rrugë ose pa kohë kërkimi | `greedy` me kërkim të peshuar të anijeve të afërta, K=4 (K=2 nga 10,000 misione) | Një vlerësim i vetëm kushton sekonda |
+| përndryshe | një **vlerësim provë** mat koston `t` të një planifikimi+ekzekutimi; nëse `--search-ms / t ≥ 4`, `hybrid` me `min(vlerësime, buxhet/t)` vlerësime, ndryshe `greedy` | Kërkimi lokal ia vlen vetëm kur buxheti paguan disa vlerësime |
+| hibrid me ≥ 100 vlerësime | kalitje e simuluar, ndryshe hill climbing | Matjet: me 40 vlerësime metodat janë praktikisht të barabarta; me 150, kalitja fiton në datasetet unazë (topologjia parazgjedhur) |
+
+Rrugëzimi ndjek të njëjtën ide: `auto` përdor A* me pika referimi deri në 20,000 lokacione dhe Dijkstra përtej. Furnizimi i parashikuar përdor rrjedhën me kosto minimale, rrugët e ngarkuara të parealizueshme kalojnë te kërkimi Pareto, dhe pasiguria hyn përmes mbërritjes robuste (`--robustness`). Programi e shtyp arsyen e zgjedhjes (`Auto: one evaluation 64.2 ms, budget fits 77: hybrid with 12 evaluations, hill climbing`). Është meta-optimizim me rregulla dhe matje, jo optimizim i mësuar.
+
+### Branch and Bound ekzakt për instanca të vogla
+
+`--planner exact` (dhe `include/chronos/exact_planner.hpp`) gjen **renditjen optimale të misioneve**: kërkon në të gjitha `M!` renditjet që dekodohen nga i njëjti planifikues greedy (që kontrollon realizueshmërinë) dhe vlerësohen me ekzekutim, pra në të njëjtën hapësirë ku kërkojnë hill climbing dhe kalitja e simuluar. Kështu matet sa larg optimumit mbeten heuristikat.
+
+```text
+incumbent = vlerëso(renditja sipas afatit)            // baza greedy
+BB(prefiksi):
+    nëse prefiksi është i plotë: vlerëso dhe përditëso incumbent; kthehu
+    plani_p = dekodo(prefiksi)                          // caktimet e prefiksit nuk varen nga vazhdimi
+    nëse gjendja(prefiksi, plani_p) është parë më parë: kthehu      // dominim
+    nëse UB(prefiksi) ≤ incumbent: kthehu                          // kufiri
+    për çdo mision të pavendosur m (sipas afatit): BB(prefiksi + m)
+```
+
+- **Kufiri i sipërm.** Një mision i prefiksit që dekoderi nuk e caktoi humbet për çdo vazhdim. UB supozon që të gjithë misionet e tjera përfundojnë me ngarkesë të plotë, dhe zbret vetëm penalitetet që prefiksi i ka tashmë: `UB = 100*(0.65*(W-Wh)/W + 0.35*(R-Rh)/R) - 20*max(0, Up - Rmbetur)/R - termat e karburantit, kostos dhe rrezikut të prefiksit`. Është kufi i vlefshëm sepse përfundimi ⊆ caktimit, çdo njësi e dorëzuar parandalon të shumtën një njësi konsumi të paplotësuar, dhe shtimi i misioneve nuk e ul kurrë karburantin, koston ose rrezikun.
+- **Dominimi (memoizimi).** Gjendja e dekoderit pas një prefiksi (pozicionet dhe kohët e anijeve, kapaciteti i rrugëve, regjistri i stokut) përcaktohet plotësisht nga caktimet. Dy prefikse me të njëjtën bashkësi misionesh dhe të njëjtat caktime japin të njëjtin plan për çdo vazhdim, prandaj zgjerohet vetëm i pari. Me pak anije, shumë renditje të misioneve të pavarura japin të njëjtat caktime: në n=8 B&B vlerëson mesatarisht 95 renditje të plota në vend të 40,320.
+- **Korrektësia.** Me krasitje të sakta, B&B kthen optimumin e enumerimit të plotë. Testi `exact_test` e krahason me enumerimin e plotë në 12 instanca të rastësishme, dhe `exact_benchmark` në 25 instanca nga Small (n=4–8); të gjitha përputhen.
+- **Kompleksiteti.** Rasti më i keq `O(M! * M * S)`, ku S është kostoja e një dekodimi. Kufijtë `nodeLimit` dhe koha e ndalojnë kërkimin; atëherë `optimal=false` dhe kthehet më e mira e gjetur, që nuk është kurrë më e keqe se greedy.
 
 ### Komponentët NP-të vështirë dhe pse përdoren heuristika
 
@@ -260,10 +291,10 @@ Ecja mund të kalojë në renditje më të këqija për t'u larguar nga optimume
 | Planifikimi i flotës me afate, kapacitet dhe renditje | Përmban job-shop / rrugëzim automjetesh me dritare kohore (NP-i vështirë) | Ndërtim greedy + kalitje e simuluar mbi renditjet | Çdo plan i realizueshëm; pa optimalitet |
 | Zgjedhja e objekteve nën buxhet | 0/1 knapsack (NP-i vështirë, pseudo-polinomial) | DP ekzakte deri në 5M qeliza, përndryshe 1/2-përafrim | Ekzakt ose të paktën gjysma e optimumit |
 | Rruga me afat dhe prag besueshmërie | Shtegu më i shkurtër me resurse të kufizuara (NP-i vështirë) | Etiketa Pareto me dominim, kufij dhe kufi etiketash | Ekzakt përveç kur `truncated` |
-| Renditja e M misioneve | `M!` permutacione | Renditje sipas afatit, pastaj kërkim lokal i kufizuar | Inkumbent jo-zbritës |
+| Renditja e M misioneve | `M!` permutacione | Branch and Bound ekzakt deri në ~10 misione; përtej, renditje sipas afatit dhe kërkim lokal i kufizuar | Optimum i provuar (B&B) ose inkumbent jo-zbritës |
 | Furnizimi i mungesave | Polinomial (rrjedhë me kosto minimale) mbi brinjët kandidate | Shtigje më të shkurtra të njëpasnjëshme | Optimal për brinjët kandidate |
 
-Një metodë ekzakte për rreshtin e parë do të numëronte caktime dhe renditje që rriten si `S^M * M!`. Edhe Small (50 misione, 10 anije) është shumë përtej kërkimit shterues, prandaj sistemi përdor algoritme ekzakte për pjesët polinomiale (shtigjet më të shkurtra, rrjedha, DP) dhe heuristika të kufizuara për bërthamën kombinatorike.
+Një metodë ekzakte për rreshtin e parë do të numëronte caktime dhe renditje që rriten si `S^M * M!`. Branch and Bound me kufi dhe dominim e zgjidh saktë hapësirën e renditjeve deri në rreth 10 misione (n=10 në 2.8 s), por Small (50 misione, 10 anije) është shumë përtej çdo kërkimi shterues. Prandaj sistemi përdor algoritme ekzakte për pjesët polinomiale (shtigjet më të shkurtra, rrjedha, DP) dhe për instancat e vogla (B&B), dhe heuristika të kufizuara për bërthamën kombinatorike të instancave të mëdha. B&B shërben edhe si referencë: tregon sa larg optimumit mbeten heuristikat.
 
 ### Planifikimi fillestar i kufizuar i mungesave
 
@@ -285,6 +316,8 @@ Defekti i anijes ndërpret misionin aktiv dhe humbet ngarkesën; punët në prit
 | Mision ose koloni e re | Vetëm misioni i ri | Të gjitha planet | Kopje e përbashkët planifikimi e galaktikës | Një kërkim i peshuar i anijeve të afërta |
 
 Riparimet dhe reagimet ripërdorin një kopje planifikimi të galaktikës që pasqyron çdo ndryshim topologjie; vetëm elementet e stokut që lexohen sillen në kohën aktuale, kështu që asnjë ngjarje nuk kopjon gjithë galaktikën. Me më shumë se 64 anije të lira, riparimi përdor kërkimin e peshuar me K=8.
+
+**Riplanifikimi inkremental kundër rillogaritjes së plotë.** Parazgjedhja (`--replan incremental`) riplanifikon vetëm planet e prekura sipas tabelës më lart. `--replan full` është baza e krahasimit: pas çdo ngjarjeje rruge anulon **të gjitha** planet në pritje dhe i riplanifikon nga gjendja aktuale, edhe me anijet që janë në fluturim (nga destinacioni i tyre, pasi mbërrijnë). Krahasimi i matur është te [riplanifikimi](#riplanifikimi-inkremental-kundër-rillogaritjes-së-plotë).
 
 ## Funksioni i plotë i qytetërimit
 
@@ -310,9 +343,9 @@ Hibridi optimizon Q pa zhurmën e kohës së makinës. Pikëzimi përfundimtar p
 
 ## Pasiguria
 
-**Në planifikim.** Çdo rrugë mund të ketë një interval vonese (`route-uncertainty.csv`: rruga zgjat ndërmjet `travel_hours` dhe `travel_hours*(1+max_delay_fraction)`); datasetet me përmbajtje të plotë i japin çdo rruge një të tillë, më të madh për vrimat e krimbit. Planet mbajnë vonesën shtesë më të keqe `delayHours` të rrugëve të tyre. Kontrollet e afatit përdorin mbërritjen robuste `nisja + (orë + lambda*delayHours)/shpejtësia`, me `--robustness lambda` në [0,1] (parazgjedhje 1, rasti më i keq i çdo rruge). Besueshmëria hyn në koston e rrugës, pragun e misionit dhe kërkimin Pareto.
+**Në planifikim.** Çdo rrugë mund të ketë një interval kohe (`route-uncertainty.csv`: rruga zgjat ndërmjet `travel_hours*(1-max_early_fraction)` dhe `travel_hours*(1+max_delay_fraction)`, ku `travel_hours` është koha e pritur). Shembulli i specifikimit "pritet 10 h, e mundshme 8–15 h, dështim 4%" shkruhet `max_delay_fraction=0.5`, `max_early_fraction=0.2`, `reliability=0.96`. Datasetet me përmbajtje të plotë i japin çdo rruge një interval vonese (më të madh për vrimat e krimbit) dhe një interval mbërritjeje të hershme `min(0.3, 0.4*vonesa)`. Planet mbajnë vonesën shtesë më të keqe `delayHours` të rrugëve të tyre. Kontrollet e afatit përdorin mbërritjen robuste `nisja + (orë + lambda*delayHours)/shpejtësia`, me `--robustness lambda` në [0,1] (parazgjedhje 1, rasti më i keq i çdo rruge). Besueshmëria hyn në koston e rrugës, pragun e misionit dhe kërkimin Pareto.
 
-**Pas planifikimit.** Skenarët me farë mostrojnë në mënyrë të pavarur disponueshmërinë e rrugëve/anijeve nga besueshmëritë e hyrjes dhe shumëzuesit e kohës së rrugëve uniformisht në `[1,1+f]`, ku f është intervali i vetë rrugës ose `--max-delay-fraction`. Caktimet fillestare mbeten fikse; mbërritjet e vonuara dështojnë afatet origjinale. Mesatarja, rezultati më i keq dhe devijimi standard përshkruajnë shpërndarje të supozuara, jo besueshmëri të kalibruar.
+**Pas planifikimit.** Skenarët me farë mostrojnë në mënyrë të pavarur disponueshmërinë e rrugëve/anijeve nga besueshmëritë e hyrjes dhe shumëzuesit e kohës së rrugëve uniformisht në `[1-e, 1+f]`, ku e është intervali i hershëm i rrugës dhe f intervali i vonesës (ose `--max-delay-fraction`). Pra një rrugë mund të dalë edhe më e shpejtë se plani, jo vetëm më e ngadaltë. Caktimet fillestare mbeten fikse; mbërritjet e vonuara dështojnë afatet origjinale. Mesatarja, rezultati më i keq dhe devijimi standard përshkruajnë shpërndarje të supozuara, jo besueshmëri të kalibruar.
 
 ```powershell
 ./build/chronos_nexus.exe --dataset ./datasets/kaggle-openflights --until-hours 240 --planner hybrid --search-evaluations 12 --uncertainty-samples 100 --max-delay-fraction 0.3 --seed 42 --uncertainty-report ./work/stress.csv --summary
@@ -340,6 +373,8 @@ Le të jenë V/E/M/S/F lokacionet/brinjët/misionet/anijet/objektet, B buxheti i
 | Rrjedha me kosto minimale | Kërkesë zero `O(1)` pas ndërtimit | `O(A*V*E)` me SPFA | `O(V+E)` |
 | Riparimi i k punëve | Asnjë punë e prekur | `O(V log V+E+M+L)` plus `O(k*S*Dg)` | Gjendje dhe shtigje të prekura |
 | Hibridi / kalitja e simuluar | Një vlerësim bazë | H vlerësime planifikimi+ekzekutimi | Bazë plus `O(H*M)` renditje të ruajtura |
+| Branch and Bound ekzakt | Kufiri krasit te rrënja: një vlerësim | `O(M! * M * S)`, S kostoja e një dekodimi; dominimi e ul shumë në praktikë | `O(M)` thellësi plus gjendjet e para `O(nyje * M)` |
+| Riplanifikimi pas një ngjarjeje rruge | Asnjë plan i prekur: `O(1)` pas indeksit | Inkrementale: `k` plane të prekura `O(k*S*Dg)`; e plotë: të gjitha planet në pritje `O(P*S*Dg)` | Planet e prekura |
 | U skenarë pasigurie | Një kopje grafi për mostër | U herë kopje, ekzekutim dhe riparim | Një skenar plus `O(U)` mostra |
 
 **Rasti mesatar, aty ku ka kuptim.** Për Dijkstra dhe A* në grafet rastësore gjeometrike/unazore të përdorura këtu, një pyetje pikë-më-pikë vendos një pjesë të grafit që eksperimenti i rrugëve e mat drejtpërdrejt: me pika referimi, A* vendos 52–64% të lokacioneve që vendos Dijkstra (pakësim 36–47%), me kosto identike. Për merge sort mesatarja është e barabartë me rastin më të keq, `Theta(M log M)`; insertion sort mesatarisht `Theta(M^2)` në renditje të rastësishme. DP e knapsack-ut është `Theta(F*B)` në çdo hyrje. Kërkimi i peshuar ndalon pas një pjese të drejtë të buxhetit, kështu që kostoja mesatare për mision kufizohet nga ajo pjesë dhe jo nga `Dg`. Nuk është dhënë shpërndarje e hyrjeve të fshehura, prandaj kufij universalë të rastit mesatar për planifikuesin ose SPFA nuk do të ishin të justifikuar. Kohët empirike nuk provojnë kufij asimptotikë.
@@ -362,7 +397,7 @@ Kontrolloni së pari `budget-status.json`. Suksesi përdor planin e procesit. Mb
 
 `--plan-output DIR` shkruan misionet/rrugët/alokimet, stoqet/popullsinë/flotën përfundimtare, ndërtimet e zgjedhura, parashikimet, zëvendësimet, komponentët e pikëzimit dhe konvergjencën e hibridit (shih [skemën](docs/INPUT_FORMAT.md#output-files)). `--report FILE` jep një rresht të detajuar statistikash; `--summary` ul fjalëshmërinë.
 
-Numëruesit dallojnë punën e planit fillestar, punën totale të hibridit dhe reagimet/riparimet e mëvonshme. `states_explored` numëron zgjerimet e grafit, përfshirë rivizitat, jo gjendje të plota të ndryshme të qytetërimit. `candidate_reduction_percent=100*max(0,1-kontrolletFituese/(misione*anije))` përfshin punën e anashkaluar nga mbarimi i buxhetit, jo vetëm filtrimin. Kolonat e reja: `route_search`, `robustness`, `pareto_searches`, `pareto_repairs`, `pareto_abandoned`, `forecast_allocation`, `forecast_requested`, `forecast_planned`, `forecast_weighted`, `worse_accepted`. Distanca/rreziku përfshijnë afrimet bosh; rreziku është ekspozim aditiv, jo probabilitet dështimi. Koha e llogaritjes nuk përfshin eksportin përfundimtar; memoria maksimale është working set në Windows ose RSS në Linux/macOS.
+Numëruesit dallojnë punën e planit fillestar, punën totale të hibridit dhe reagimet/riparimet e mëvonshme. `states_explored` numëron zgjerimet e grafit, përfshirë rivizitat, jo gjendje të plota të ndryshme të qytetërimit. `candidate_reduction_percent=100*max(0,1-kontrolletFituese/(misione*anije))` përfshin punën e anashkaluar nga mbarimi i buxhetit, jo vetëm filtrimin. Kolonat e reja: `route_search`, `robustness`, `pareto_searches`, `pareto_repairs`, `pareto_abandoned`, `forecast_allocation`, `forecast_requested`, `forecast_planned`, `forecast_weighted`, `worse_accepted`, `replan` (`incremental` ose `full`). Me `--planner exact`, `search_evaluations` është numri i renditjeve të plota të vlerësuara, `search_nodes` numri i prefikseve, dhe `search_time_limit=1` do të thotë që kërkimi u ndal para se ta provonte optimumin. Distanca/rreziku përfshijnë afrimet bosh; rreziku është ekspozim aditiv, jo probabilitet dështimi. Koha e llogaritjes nuk përfshin eksportin përfundimtar; memoria maksimale është working set në Windows ose RSS në Linux/macOS.
 
 ## Krahasimet e algoritmeve (versioni aktual)
 
@@ -389,27 +424,27 @@ Përmbajtje e plotë, parashikim 5-ditor, reagim ndaj ngjarjeve dhe buxhet ndër
 
 | Madhësia | Njësi që mungojnë | Të planifikuara: greedy → rrjedhë | Misione të gjeneruara | Të përfunduara | Konsum i paplotësuar | Q: greedy → rrjedhë |
 |---|---:|---:|---:|---:|---:|---:|
-| Small | 10,359 | 8,878 (86%) → 10,359 (100%) | 43 → 64 | 47 → 51 | 51,144 → 50,723 | 65.38 → 64.34 |
-| Medium | 81,751 | 69,519 (85%) → 81,751 (100%) | 370 → 528 | 639 → 732 | 337,331 → 330,765 | 68.22 → 68.49 |
-| Large | 913,155 | 6,902 (0.8%) → 146,975 (16%) | 45 → 860 | 4,303 → 4,790 | 4,017,017 → 3,942,709 | 59.56 → 59.57 |
+| Small | 10,359 | 8,878 (86%) → 10,359 (100%) | 43 → 63 | 45 → 51 | 51,144 → 51,089 | 65.17 → 64.43 |
+| Medium | 81,751 | 69,519 (85%) → 81,751 (100%) | 370 → 528 | 645 → 746 | 337,276 → 330,667 | 68.33 → **68.79** |
+| Large | 913,155 | 6,902 (0.8%) → 146,975 (16%) | 45 → 861 | 4,303 → 4,788 | 4,017,017 → 3,942,323 | 59.56 → 59.54 |
 
 ![Mungesa e parashikuar e mbuluar](docs/experiments/forecast-allocation.svg)
 
-Rrjedha e mbulon plotësisht mungesën e parashikuar në Small dhe Medium dhe 21 herë më shumë në Large, ku rregulli greedy me një dhurues për mungesë ngec shpejt. Konsumi i paplotësuar bie në çdo madhësi. Q (që varet edhe nga mbijetesa, kostot dhe misionet e dështuara) rritet në Medium dhe Large, por **bie në Small** (65.38 → 64.34): misionet shtesë marrin anije nga misionet origjinale dhe 7 nga 64 dështojnë për shkak të ngjarjeve. Pra rrjedha është më e mirë për qëllimin e saj (mbulimin e mungesave), jo gjithmonë për Q.
+Rrjedha e mbulon plotësisht mungesën e parashikuar në Small dhe Medium dhe 21 herë më shumë në Large, ku rregulli greedy me një dhurues për mungesë ngec shpejt. Konsumi i paplotësuar bie dhe misionet e përfunduara rriten në çdo madhësi. Q (që varet edhe nga mbijetesa, kostot dhe misionet e dështuara) rritet në Medium (+0.46), është praktikisht i barabartë në Large (−0.02) dhe **bie në Small** (65.17 → 64.43): misionet shtesë kanë kosto transporti dhe rreziku, dhe disa dështojnë për shkak të ngjarjeve. Pra rrjedha është më e mirë për qëllimin e saj (mbulimin e mungesave), jo gjithmonë për Q.
 
 ### Afatet robuste nën pasiguri
 
-Çdo plan u testua në 20 skenarë me vonesa rrugësh (farë 7). Robustness 0 përdor kohët e pritura; robustness 1 rastin më të keq të çdo rruge.
+Çdo plan u testua në 20 skenarë ku çdo rrugë zgjat nga koha e saj më e shkurtër deri te më e gjata (mbërritje të hershme dhe vonesa, farë 7). Robustness 0 përdor kohët e pritura; robustness 1 rastin më të keq të çdo rruge.
 
 | Madhësia | Caktime: 0 → 1 | Q i planit: 0 → 1 | Q mesatar në skenarë: 0 → 1 | Q më i keq: 0 → 1 | Devijimi standard: 0 → 1 |
 |---|---:|---:|---:|---:|---:|
-| Small | 50 → 50 | 64.27 → 64.36 | 62.53 → 62.80 | 61.34 → 61.40 | 0.68 → 0.70 |
-| Medium | 768 → 752 | 68.66 → 68.49 | 59.93 → 61.78 | 58.92 → 60.83 | 0.53 → 0.47 |
-| Large | 4,961 → 4,840 | 60.10 → 59.56 | 53.61 → 54.52 | 53.15 → 54.29 | 0.22 → 0.16 |
+| Small | 50 → 50 | 64.34 → 64.55 | 62.57 → 62.98 | 61.23 → 61.61 | 0.63 → 0.64 |
+| Medium | 768 → 755 | 68.69 → 68.39 | 60.97 → 62.49 | 59.73 → 61.51 | 0.59 → 0.52 |
+| Large | 4,955 → 4,836 | 60.05 → 59.54 | 54.19 → 54.78 | 53.79 → 54.57 | 0.23 → 0.14 |
 
 ![Q nën pasiguri](docs/experiments/robustness.svg)
 
-Planifikimi robust pranon pak më pak caktime (Large: 121 më pak) dhe për këtë arsye ka Q pak më të ulët kur gjithçka shkon sipas pritjes. Kur rrugët vonohen, mesatarja dhe rasti më i keq përmirësohen në çdo madhësi (Medium: +1.85 mesatarisht, +1.91 në rastin më të keq), dhe devijimi bie në Medium e Large. Ky është shkëmbimi klasik ndërmjet optimizmit dhe robustësisë.
+Planifikimi robust pranon pak më pak caktime (Large: 119 më pak) dhe për këtë arsye ka Q pak më të ulët në Medium e Large kur gjithçka shkon sipas pritjes. Nën pasiguri, mesatarja dhe rasti më i keq përmirësohen në çdo madhësi (Medium: +1.52 mesatarisht, +1.78 në rastin më të keq), dhe devijimi bie në Medium e Large. Ky është shkëmbimi klasik ndërmjet optimizmit dhe robustësisë.
 
 ### Kalitja e simuluar kundër hill climbing
 
@@ -426,24 +461,84 @@ Planifikuesi hibrid në katër datasete Small, 5 farë, 40 dhe 150 vlerësime. V
 
 Rezultati është i përzier dhe e raportojmë ashtu siç është. Të dyja metodat e përmirësojnë greedy-n në çdo farë (inkumbenti nuk zbret kurrë). Me 40 vlerësime janë praktikisht të barabarta. Me 150 vlerësime kalitja fiton në dy datasetet unazë (+0.24 në Small-full) dhe humbet në grafet rastësor dhe me qendra, ku kërkimi duket më i kufizuar nga struktura e grafit sesa nga optimumet lokale. Kalitja pranon 9–61 renditje më të këqija për ekzekutim; me më shumë vlerësime dhe temperatura të akorduara për çdo topologji rezultati mund të ndryshojë.
 
+### Ekzakt kundër heuristikave: Branch and Bound
+
+`tools/exact_benchmark.cpp` merr nën-instanca të Small: n misione të rastësishme (n = 4–10) dhe 2 anije të rastësishme (pak anije, që misionet të konkurrojnë), 5 farë për çdo n. Për çdo instancë krahason greedy-n, hill climbing dhe kalitjen e simuluar (60 vlerësime secila) me optimumin e provuar të B&B, dhe deri në n=8 e verifikon B&B me enumerimin e plotë të `n!` renditjeve. Vlerat janë mesatare; "humbja" është Q i optimumit minus Q i metodës, në kllapa sa herë metoda e gjeti optimumin.
+
+| n | Humbja e greedy | Humbja e hill climbing | Humbja e kalitjes | B&B: koha (renditje të vlerësuara) | Enumerimi i plotë: koha (renditje) |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 9.93 | 0.00 (5/5) | 0.00 (5/5) | 6 ms (7) | 6 ms (24) |
+| 5 | 13.78 | 0.00 (5/5) | 0.00 (5/5) | 14 ms (12) | 27 ms (120) |
+| 6 | 13.33 | 0.17 (4/5) | 0.07 (4/5) | 44 ms (27) | 186 ms (720) |
+| 7 | 20.95 | 0.00 (5/5) | 0.02 (4/5) | 208 ms (95) | 1,579 ms (5,040) |
+| 8 | 11.19 | 0.00 (5/5) | 0.09 (4/5) | 356 ms (95) | 12,068 ms (40,320) |
+| 9 | 7.90 | 0.00 (5/5) | 0.00 (5/5) | 1,255 ms (179) | — |
+| 10 | 23.84 | 2.89 (3/5) | 2.59 (3/5) | 2,808 ms (207) | — |
+
+![Largësia nga optimumi](docs/experiments/exact-gap.svg)
+
+![Branch and Bound kundër enumerimit të plotë](docs/experiments/exact-search.svg)
+
+- **Korrektësia:** në të 25 instancat me n ≤ 8, B&B dha të njëjtin optimum si enumerimi i plotë (mjeti ndalon me gabim nëse jo).
+- **Efikasiteti:** dominimi i gjendjeve dhe kufiri e ulin numrin e renditjeve të plota nga `n!` në dhjetëra ose qindra: në n=8, 95 në vend të 40,320, dhe B&B është 34 herë më i shpejtë. Rritja mbetet eksponenciale (n=10 merr 2.8 s), prandaj B&B përdoret vetëm për instanca të vogla.
+- **Heuristikat:** greedy humb mesatarisht 8–24 pikë Q, ndërsa kërkimi lokal me 60 vlerësime e gjen optimumin në 32 nga 35 instanca me hill climbing dhe 30 nga 35 me kalitje. Humbja e tyre rritet në n=10 (2.6–2.9 pikë), sepse hapësira 10! = 3.6 milionë është shumë më e madhe se 60 vlerësime. Kjo justifikon zgjedhjen e `auto`: B&B për instancat shumë të vogla, kërkim lokal për ato të mesme.
+- **Kufizimi:** optimumi është mbi renditjet që dekodon planifikuesi greedy, jo mbi të gjitha planet e mundshme (p.sh. një mision mund të marrë anije tjetër nga ajo që zgjedh dekoderi). Është krahasim i drejtë sepse heuristikat kërkojnë në të njëjtën hapësirë.
+
+### Riplanifikimi inkremental kundër rillogaritjes së plotë
+
+Datasetet me përmbajtje të plotë (ngjarje rrugësh, anijesh dhe resursesh) me `--replan incremental` (parazgjedhje) dhe `--replan full`, mediana e 3 ekzekutimeve (Large full: 1 ekzekutim, zgjat më shumë se gjysmë minute).
+
+| Dataseti | Mënyra | Plane të anuluara | Caktime të riplanifikuara | Koha e riparimit | Nyje kërkimi | Të përfunduara / të dështuara | Q | Koha totale |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Small-full | inkrementale | 0 | 4 | 0.4 ms | 750 | **51** / 6 | **64.43** | 0.09 s |
+| Small-full | e plotë | 15 | 17 | 1.7 ms | 3,329 | 50 / 8 | 64.23 | 0.10 s |
+| Medium-full | inkrementale | 17 | 10 | 94 ms | 77,189 | **746** / 22 | **68.79** | 2.2 s |
+| Medium-full | e plotë | 2,747 | 2,720 | 493 ms | 862,309 | 724 / 44 | 68.43 | 2.4 s |
+| Large-full | inkrementale | 77 | 107 | 4.1 s | 2.3M | **4,788** / 132 | **59.54** | 7.8 s |
+| Large-full | e plotë | 75,552 | 75,509 | 30.8 s | 30.3M | 4,700 / 221 | 59.40 | 34.7 s |
+
+![Riplanifikimi inkremental kundër të plotit](docs/experiments/replanning.svg)
+
+Riparimi inkremental anulon 160–980 herë më pak plane dhe është 4–7.5 herë më i shpejtë në riparim (Large: 4.1 s kundër 30.8 s, koha totale 7.8 s kundër 34.7 s). Megjithatë cilësia nuk bie, madje është pak më e mirë: rillogaritja e plotë fillon nga gjendja aktuale dhe ndërton sërish me greedy edhe planet që ishin të mira, kështu që ndryshon pa nevojë caktime të realizueshme dhe humbet disa misione. Kjo e konfirmon zgjedhjen e dizajnit: vetëm vendimet e prekura rillogariten, të tjerat ruhen.
+
+### Rastet më të këqija dhe rastet e vështira
+
+Large (përmbajtje bazë, 10,000 lokacione, 100,000 rrugë, 5,000 misione), mediana e 3 ekzekutimeve. Afatet e të gjitha misioneve shkurtohen derisa shumica bëhen të parealizueshme, dhe në rastin e fundit rrjeti ndahet në dy gjysma pa asnjë rrugë mes tyre.
+
+| Rasti | Të caktuara / të paplanifikuara | Kandidatë anije | Nyje kërkimi | Kërkime Pareto (të ndërprera) | Koha e planifikimit | Q | Ndalimi |
+|---|---:|---:|---:|---:|---:|---:|---|
+| afati x1.0 (normal) | 4,569 / 431 | 14,752 | 0.83M | 2 (0) | 0.93 s | 65.67 | i plotë |
+| afati x0.5 | 3,733 / 1,267 | 9,410 | 0.96M | 40 (0) | 1.04 s | 63.42 | i plotë |
+| afati x0.25 | 2,212 / 2,788 | 4,195 | 4.1M | 446 (341) | 2.24 s | 59.31 | i plotë |
+| afati x0.1 | 782 / 4,218 | 1,118 | 7.2M | 2,079 (1,982) | 3.70 s | 55.58 | buxheti i nyjeve |
+| rrjet i ndarë | 4,488 / 512 | 14,520 | 0.75M | 0 (0) | 0.68 s | 65.41 | i plotë |
+
+![Rastet më të këqija](docs/experiments/worst-case.svg)
+
+- **Afatet e ngushta janë rasti më i keq i planifikuesit.** Kur rruga më e lirë nuk e plotëson afatin robust, provohet kërkimi Pareto (dy Dijkstra të kundërta dhe etiketa për çdo nyje). Me afatet x0.1, 2,079 kërkime Pareto dhe 8.7 herë më shumë nyje se në rastin normal; kërkimi ndalon te buxheti i nyjeve (16M), kështu që koha mbetet e kufizuar (3.7 s) edhe në rastin më të keq. Nënbuxheti i Pareto-s i ndërpret 95% të këtyre kërkimeve para se ta harxhojnë gjithë buxhetin.
+- **Kandidatët bien kur misionet janë të parealizueshme**, sepse kontrolli paraprak (karburanti, afati, besueshmëria) i refuzon anijet para kërkimit të afrimit.
+- **Rrjeti i ndarë nuk është rast i shtrenjtë.** Misionet mes dy gjysmave nuk kanë shteg; Dijkstra e kundërt e shteron vetëm komponentin e vet dhe misioni refuzohet shpejt (0.68 s, më pak se rasti normal). Humbja e cilësisë vjen vetëm nga 81 misionet që bëhen të pamundura.
+
 ### Shkallëzimi i pipeline-it parazgjedhur
 
 Cilësimet e lëshuesit, tri përsëritje (një për Extreme), mediana e kohës. Përmbajtja e plotë shton parashikimin, ngjarjet dhe ndërtimin.
 
 | Përmbajtja | Madhësia | Anije | Ngjarje | Misione (gjithsej) | Të përfunduara / të dështuara / të paplanifikuara | Q | Sekonda | MiB maks. | Kërkimi | Ndalimi |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| basic | Small | 10 | 0 | 50 | 37 / 0 / 13 | 63.14 | 0.06 | 5.2 | A* (ALT) | i plotë |
-| basic | Medium | 100 | 0 | 500 | 459 / 0 / 41 | 65.33 | 0.12 | 11.2 | A* (ALT) | i plotë |
-| basic | Large | 1,000 | 0 | 5,000 | 4,569 / 0 / 431 | 65.67 | 1.35 | 69.0 | A* (ALT) | i plotë |
-| basic | **Extreme** | 20,000 | 0 | 100,000 | **90,739** / 0 / 9,261 | 66.63 | 25.9 | 820 | Dijkstra | koha (20 s) |
-| full | Small | 10 | 39 | 123 | 51 / 7 / 71 | 64.34 | 0.12 | 6.3 | A* (ALT) | i plotë |
-| full | Medium | 100 | 58 | 1,040 | 732 / 31 / 287 | 68.49 | 0.41 | 18.2 | A* (ALT) | i plotë |
-| full | Large | 1,000 | 579 | 5,980 | 4,790 / 130 / 1,118 | 59.57 | 8.69 | 124.0 | A* (ALT) | i plotë |
-| full | **Extreme** | 20,000 | 580 | 101,375 | **85,367** / 64 / 15,964 | 61.05 | 78.5 | 1,437 | Dijkstra | koha (20 s) |
+| basic | Small | 10 | 0 | 50 | 37 / 0 / 13 | 63.14 | 0.05 | 5.4 | A* (ALT) | i plotë |
+| basic | Medium | 100 | 0 | 500 | 462 / 0 / 38 | 65.41 | 0.70 | 11.9 | A* (ALT) | i plotë |
+| basic | Large | 1,000 | 0 | 5,000 | 4,569 / 0 / 431 | 65.67 | 1.04 | 70.6 | A* (ALT) | i plotë |
+| basic | **Extreme** | 20,000 | 0 | 100,000 | **96,151** / 0 / 3,849 | 67.37 | 21.8 | 848 | Dijkstra | i plotë |
+| full | Small | 10 | 39 | 122 | 51 / 6 / 70 | 64.43 | 0.10 | 6.5 | A* (ALT) | i plotë |
+| full | Medium | 100 | 58 | 1,040 | 746 / 22 / 282 | 68.79 | 1.84 | 19.1 | A* (ALT) | i plotë |
+| full | Large | 1,000 | 579 | 5,981 | 4,788 / 132 / 1,122 | 59.54 | 7.41 | 126.5 | A* (ALT) | i plotë |
+| full | **Extreme** | 20,000 | 580 | 101,374 | **95,071** / 66 / 6,257 | 62.19 | 72.6 | 1,484 | Dijkstra | i plotë |
 
 ![Shkallëzimi: misione, kohë dhe memorie](docs/experiments/scaling-current.svg)
 
-Tri përsëritjet japin rezultate identike; ndryshon vetëm koha. Në Small, Medium dhe Large planifikuesi përfundon brenda buxhetit (`i plotë`); misionet e paplanifikuara janë të parealizueshme me flotën e lirë dhe afatet, jo të ndërprera. Në Extreme planifikimi ndalon te kufiri kooperativ prej 20 s. Para nënbuxhetit për kërkimin Pareto, Extreme ndalonte te buxheti i nyjeve me vetëm **70,324** (basic) dhe **70,197** (full) misione të përfunduara, sepse 15–16 kërkime Pareto (dy Dijkstra të kundërta mbi 100,000 lokacione secila) harxhonin rreth gjysmën e 16M nxjerrjeve pa riparuar asnjë mision. Tani të 26 kërkimet ndalohen te nënbuxheti i tyre dhe planifikuesi përfundon **90,739** (+29%) dhe **85,367** (+22%) misione, me Q 63.79 → 66.63 dhe 59.26 → 61.05. Në Extreme full, 51.8 s nga 78.5 shkojnë në ekzekutim, ku riparimi pas ngjarjeve (15.7 s) dhe reagimet ndaj resurseve (23.2 s) janë pjesa më e madhe; kjo është pika kryesore e mbetur për optimizim. Kohët e Extreme ndryshojnë dukshëm nga ekzekutimi në ekzekutim në këtë laptop.
+Tri përsëritjet japin rezultate identike; ndryshon vetëm koha. Në të gjitha madhësitë planifikuesi përfundon brenda buxhetit (`i plotë`); misionet e paplanifikuara janë të parealizueshme me flotën e lirë dhe afatet, jo të ndërprera. Në Medium, meta-optimizimi tani zgjedh hibridin (një vlerësim kushton 64–150 ms, buxheti 5 s), prandaj Medium përfundon 3 (basic) dhe 14 (full) misione më shumë se me greedy, me më shumë kohë llogaritjeje (0.12 → 0.70 s, 0.41 → 1.84 s).
+
+Para nënbuxhetit për kërkimin Pareto, Extreme ndalonte te buxheti i nyjeve me vetëm **70,324** (basic) dhe **70,197** (full) misione të përfunduara, sepse 15–16 kërkime Pareto (dy Dijkstra të kundërta mbi 100,000 lokacione secila) harxhonin rreth gjysmën e 16M nxjerrjeve pa riparuar asnjë mision. Me nënbuxhetin, kërkimet Pareto (29–31) ndalohen te pjesa e tyre dhe planifikimi i Extreme përfundon brenda kufirit 20 s: **96,151** (basic) dhe **95,071** (full) misione të përfunduara, me Q 67.37 dhe 62.19. Në një matje të mëparshme në të njëjtin laptop i njëjti kod ndalonte te kufiri 20 s me 90,739 dhe 85,367; afër kufirit kohor rezultati varet nga shpejtësia e makinës, prandaj kohët e Extreme ndryshojnë nga ekzekutimi në ekzekutim. Në Extreme full, 47.1 s nga 72.6 shkojnë në ekzekutim, ku riparimi pas ngjarjeve (14.7 s) dhe reagimet ndaj resurseve (20.6 s) janë pjesa më e madhe; kjo është pika kryesore e mbetur për optimizim.
 
 ### Optimizimet e performancës (5 dhjetor 2026)
 
@@ -521,8 +616,8 @@ Rezultatet aktuale për përmbajtjen e plotë janë në tabelën e [shkallëzimi
 
 ## Kufizimet dhe përfundimi
 
-Zbërthimi ofron më shumë se tri teknika thelbësisht të ndryshme dhe një modifikim të dokumentuar të planifikimit: kërkim heuristik dhe optimizim Pareto për rrugëzimin, ndërtim greedy me kalitje të simuluar për planifikimin, rrjedhë me kosto minimale për furnizimin, dhe programim dinamik me përafrim për zhvillimin. Garancitë formale vlejnë lokalisht: shtigjet më të shkurtra skalare, A* me kufij konsistentë, kërkimi Pareto (përveç kur cungohet), rrjedha mbi brinjët kandidate, knapsack-u aditiv dhe përafrimi i tij, ruajtja e rrjedhës dhe cilësia jo-zbritëse e hibridit. Optimizimi global i qytetërimit mbetet heuristik.
+Zbërthimi ofron më shumë se tri teknika thelbësisht të ndryshme dhe një modifikim të dokumentuar të planifikimit: kërkim heuristik dhe optimizim Pareto për rrugëzimin, ndërtim greedy me kalitje të simuluar për planifikimin, Branch and Bound ekzakt për instancat e vogla, rrjedhë me kosto minimale për furnizimin, programim dinamik me përafrim për zhvillimin, riparim inkremental për ngjarjet dhe një shtresë meta-optimizimi që zgjedh mes tyre. Garancitë formale vlejnë lokalisht: shtigjet më të shkurtra skalare, A* me kufij konsistentë, kërkimi Pareto (përveç kur cungohet), optimumi i B&B mbi renditjet (i verifikuar me enumerim të plotë), rrjedha mbi brinjët kandidate, knapsack-u aditiv dhe përafrimi i tij, ruajtja e rrjedhës dhe cilësia jo-zbritëse e hibridit. Optimizimi global i qytetërimit mbetet heuristik.
 
-Kufizimet përfshijnë: përjashtim konservativ të anijeve të angazhuara gjatë riparimit, pa rimbushje karburanti, kapacitete me dritare fikse, pa riprovim automatik të çdo pune të dështuar, regjistër stoku konservativ, temperatura të kalitjes të akorduara vetëm në Small, dhe dobi/mbijetesë/pasiguri sintetike. Në Extreme kufiri kooperativ prej 20 s i planifikimit lë rreth 9% (basic) dhe 16% (full) të misioneve të paplanifikuara; hyrjet shumë më të mëdha se Extreme kërkojnë buxhet proporcionalisht më të madh. Formatet e fshehura të vlerësimit dhe koeficientët zyrtarë të pikëzimit duhen përshtatur nëse jepen më vonë.
+Kufizimet përfshijnë: përjashtim konservativ të anijeve të angazhuara gjatë riparimit, pa rimbushje karburanti, kapacitete me dritare fikse, pa riprovim automatik të çdo pune të dështuar, regjistër stoku konservativ, temperatura të kalitjes të akorduara vetëm në Small, dhe dobi/mbijetesë/pasiguri sintetike. Në Extreme planifikimi merr 17–20 s, afër kufirit kooperativ prej 20 s: në këtë matje mbeten të paplanifikuara 3.8% (basic) dhe 6.2% (full) e misioneve, por në një makinë më të ngadaltë kufiri mund ta ndalojë më herët (në një matje të mëparshme 9% dhe 16%). Hyrjet shumë më të mëdha se Extreme kërkojnë buxhet proporcionalisht më të madh. Formatet e fshehura të vlerësimit dhe koeficientët zyrtarë të pikëzimit duhen përshtatur nëse jepen më vonë.
 
 Rezultatet mbështesin reduktimin e kërkimit të shtrenjtë të kandidatëve nën kufizime resursesh, duke matur si humbjen ashtu edhe fitimin e cilësisë. Përmirësime të ardhshme: futja në orarët e anijeve të zëna, optimizim stokastik mbi skenarët dhe dobi e kalibruar, pa ndryshuar kontratën e validuar të hyrjes/ekzekutimit.

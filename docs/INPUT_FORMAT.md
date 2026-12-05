@@ -110,6 +110,22 @@ id,wormhole,available
 Adds Boolean metadata to an existing route. Wormholes use the same route model;
 collapse is represented by a timed block event.
 
+### route-uncertainty.csv
+
+```csv
+id,max_delay_fraction,max_early_fraction
+```
+
+Travel-time range of an existing route: it takes between
+`travel_hours*(1-max_early_fraction)` and `travel_hours*(1+max_delay_fraction)`,
+with `travel_hours` the expected (nominal) time. For example 10 h with
+`0.5,0.2` means "expected 10 h, possible 8-15 h"; the route's `reliability`
+gives its failure chance. `max_delay_fraction` is in [0,10] and
+`max_early_fraction` in [0,0.9]. The early column is optional: the older
+two-column file `id,max_delay_fraction` still loads (no early arrivals).
+Planning uses the late bound for robust deadlines; the stress test samples
+each route's time uniformly in the whole range.
+
 ### resource-details.csv
 
 ```csv

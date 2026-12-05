@@ -8,11 +8,12 @@ and the weighted scheduler comparison superseded them; they remain in Git histor
 
 Produced by `python tools/Run-AlgorithmComparison.py` (Windows; it generates the
 datasets with seed 42 and runs `build/chronos_nexus.exe` and
-`build/route_benchmark.exe`). `--skip-runs` only redraws the figures (plain
-SVG, no plotting library); `--only route,forecast,scaling` reruns named parts.
-Route-search, forecast and scaling rows were measured after the flat-array
-graph change; robustness and metaheuristic rows before it (their outcomes are
-identical, only times differ).
+`build/route_benchmark.exe`, `build/exact_benchmark.exe`). `--skip-runs` only
+redraws the figures (plain SVG, no plotting library); `--only
+route,forecast,robustness,meta,scaling,replan,exact,worst` reruns named parts.
+Forecast, robustness and scaling rows were measured with the cost-model `auto`
+selector, transport-cost flow and the route uncertainty files that include early
+arrivals; the route-search and metaheuristic rows do not depend on those changes.
 
 - `route-search.csv`, `route-search.svg`: 300 random queries per dataset;
   Dijkstra vs A* with landmarks (settled locations, equal costs) and scalar
@@ -25,6 +26,14 @@ identical, only times differ).
   four Small datasets, five seeds, 40 and 150 evaluations.
 - `scaling-current.csv`, `scaling-current.svg`: the default pipeline at every
   size, basic and full content (three repetitions; one for Extreme).
+- `exact-vs-heuristic.csv`, `exact-gap.svg`, `exact-search.svg`: exact Branch
+  and Bound vs greedy, hill climbing and annealing on 4-10 random missions of
+  Small with 2 ships (5 seeds per size), and B&B vs plain enumeration of all
+  n! orders up to n = 8 (the tool fails if their optima differ).
+- `replanning.csv`, `replanning.svg`: incremental repair vs the full
+  re-planning baseline (`--replan full`) on the full-content datasets.
+- `worst-case.csv`, `worst-case.svg`: Large with every deadline scaled by 1,
+  0.5, 0.25 and 0.1, and with the network cut into two halves.
 
 ## Current scheduler: weighted, stock-aware nearby search (4 December 2026)
 

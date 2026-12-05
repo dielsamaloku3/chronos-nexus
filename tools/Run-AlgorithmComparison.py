@@ -1,7 +1,7 @@
 """Measure the current algorithms and write CSVs and SVG figures.
 
 Usage: python tools/Run-AlgorithmComparison.py [--skip-runs] [--quick]
-       [--only route,forecast,robustness,meta,scaling]
+       [--only route,forecast,robustness,meta,scaling,replan,exact,worst]
 
 Datasets are generated with tools/New-Dataset.ps1 (seed 42, Windows
 PowerShell) into work/datasets, the same folders the launcher uses. Every run
@@ -22,13 +22,15 @@ DATA = ROOT / "work" / "datasets"
 RUNS = ROOT / "work" / "comparison"
 EXE = ROOT / "build" / ("chronos_nexus.exe" if sys.platform == "win32" else "chronos_nexus")
 BENCH = ROOT / "build" / ("route_benchmark.exe" if sys.platform == "win32" else "route_benchmark")
+EXACT = ROOT / "build" / ("exact_benchmark.exe" if sys.platform == "win32" else "exact_benchmark")
+WORST = ROOT / "work" / "worst"
 QUICK = "--quick" in sys.argv
 ONLY = set(sys.argv[sys.argv.index("--only") + 1].split(",")) if "--only" in sys.argv else None
 LAUNCHER = ["--until-hours", "240", "--planner", "auto", "--max-search-nodes", "16000000",
             "--max-candidates", "800000", "--planner-ms", "20000", "--search-ms", "5000",
             "--search-evaluations", "12"]
 FULL_EXTRA = ["--react-to-events", "--forecast-days", "5", "--construction-budget", "2000"]
-BLUE, ORANGE = "#257de0", "#f47230"  # Categorical slots 1 and 2 (validated default palette).
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"  # Categorical slots 1-3 (validated default palette).
 
 
 def dataset(size, content="basic", topology="ring", seed=42):
@@ -156,6 +158,79 @@ def measure():
                                  "route_search": r["route_search"], "stop": r["budget_stop"]})
         write("scaling-current.csv", rows)
 
+    # 6. Re-planning: incremental repair (only ships whose route changed) vs
+    #    the full baseline (every pending plan rescheduled after each route event).
+    if wanted("replan"):
+        rows = []
+        for size in sizes[:3]:
+            for mode in ["incremental", "full"]:
+                # The full baseline on Large runs for minutes: one repetition.
+                for rep in range(1 if mode == "full" and size == "Large" else reps):
+                    r = run(dataset(size, "full"), LAUNCHER + FULL_EXTRA + ["--replan", mode], f"replan-{size}-{mode}-{rep}")
+                    rows.append({"size": size, "mode": mode, "repetition": rep + 1,
+                                 "invalidated_plans": r["invalidated_plans"],
+                                 "repaired_assignments": r["repaired_assignments"],
+                                 "repair_ms": r["repair_ms"], "repair_nodes": r["repair_nodes"],
+                                 "mean_replan_ms": r["mean_replan_ms"], "completed": r["completed"],
+                                 "failed": r["failed"], "Q": r["civilization_quality"],
+                                 "seconds": float(r["total_ms"]) / 1000})
+        write("replanning.csv", rows)
+
+    # 7. Exact Branch and Bound vs heuristics on small sub-instances of Small
+    #    (2 ships, 4-10 missions, 5 seeds); checks B&B against enumeration up to 8.
+    if wanted("exact"):
+        subprocess.run([str(EXACT), str(dataset("Small")), "6" if QUICK else "10", "2" if QUICK else "5", "2", "60",
+                        str(OUT / "exact-vs-heuristic.csv"), "8"], check=True)
+        print("wrote exact-vs-heuristic.csv")
+
+    # 8. Worst and hard cases on Large (basic): deadlines scaled down until most
+    #    missions are infeasible (every ship and Pareto search is tried and
+    #    fails), and a network cut in two halves so that cross missions have no
+    #    path at all (each search exhausts its component).
+    if wanted("worst"):
+        import shutil
+        base = dataset("Large")
+        rows = []
+        def variant(name, missions=None, routes=None):
+            folder = WORST / name
+            if folder.exists():
+                shutil.rmtree(folder)
+            shutil.copytree(base, folder)
+            for file, change in [("missions.csv", missions), ("routes.csv", routes)]:
+                if change is None:
+                    continue
+                with (folder / file).open(newline="", encoding="utf-8-sig") as stream:
+                    table = list(csv.DictReader(stream))
+                fields = list(table[0])
+                table = [row for row in (change(row) for row in table) if row is not None]
+                with (folder / file).open("w", newline="", encoding="utf-8") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=fields)
+                    writer.writeheader()
+                    writer.writerows(table)
+            return folder
+        def scale_deadline(factor):
+            def change(row):
+                row["deadline_hours"] = f'{max(1.0, float(row["deadline_hours"]) * factor):g}'
+                return row
+            return change
+        half = sum(1 for _ in (base / "planets.csv").open(encoding="utf-8")) // 2
+        cut = lambda row: None if (int(row["from"]) <= half) != (int(row["to"]) <= half) else row
+        cases = [("afati x1.0", base), ("afati x0.5", variant("deadline-50", scale_deadline(0.5))),
+                 ("afati x0.25", variant("deadline-25", scale_deadline(0.25))),
+                 ("afati x0.1", variant("deadline-10", scale_deadline(0.1))),
+                 ("rrjet i ndarë", variant("network-cut", routes=cut))]
+        for name, folder in cases:
+            for rep in range(reps):
+                r = run(folder, LAUNCHER + ["--react-to-events"], f"worst-{folder.name}-{rep}")
+                rows.append({"case": name, "repetition": rep + 1, "routes": r["routes"],
+                             "missions": r["input_missions"], "assigned": r["assigned"],
+                             "unscheduled": r["unscheduled"], "completed": r["completed"],
+                             "candidates": r["candidates"], "nodes": r["nodes"],
+                             "pareto_searches": r["pareto_searches"], "pareto_abandoned": r["pareto_abandoned"],
+                             "schedule_ms": r["schedule_ms"], "seconds": float(r["total_ms"]) / 1000,
+                             "Q": r["civilization_quality"], "stop": r["budget_stop"]})
+        write("worst-case.csv", rows)
+
 
 # Figures are plain SVG written here (no plotting library needed): grouped
 # bars or lines, one shared y axis per panel, light grid, legend on top.
@@ -200,7 +275,7 @@ def panel(x0, y0, w, h, title, ylabel, groups, series, kind="bar", log=False, lo
     out = []
     left, right, top, bottom = 52, 10, 28, 40
     pw, ph = w - left - right, h - top - bottom
-    values = [v for _, _, vs in series for v in vs]
+    values = [v for _, _, vs in series for v in vs if v is not None]
     low = lo if lo is not None else (min(values) if log else min(0.0, min(values)))
     high = hi if hi is not None else max(values)
     ticks = nice_ticks(low, high, log)
@@ -327,7 +402,64 @@ def plot():
     ], [("Përmbajtje bazë", BLUE), ("Përmbajtje e plotë (parashikim, ngjarje, ndërtim)", ORANGE)], width_each=400)
 
 
+def plot_new():
+    """Figures of the re-planning, exact and worst-case experiments."""
+    if (OUT / "replanning.csv").exists():
+        rows = read("replanning.csv")
+        sizes = list(dict.fromkeys(r["size"] for r in rows))
+        med = lambda mode, field: [statistics.median(float(r[field]) for r in rows
+                                                     if r["size"] == s and r["mode"] == mode) for s in sizes]
+        figure("replanning.svg", [
+            dict(title="Planet e anuluara dhe të riplanifikuara", ylabel="Plane (shkallë log)", groups=sizes, log=True,
+                 lo=max(1.0, min(med("incremental", "invalidated_plans") + med("full", "invalidated_plans"))),
+                 series=[("I", BLUE, [max(1.0, v) for v in med("incremental", "invalidated_plans")]),
+                         ("F", ORANGE, [max(1.0, v) for v in med("full", "invalidated_plans")])]),
+            dict(title="Koha e riplanifikimit (mediana)", ylabel="Milisekonda (shkallë log)", groups=sizes, log=True,
+                 lo=max(0.1, min(med("incremental", "repair_ms"))),
+                 series=[("I", BLUE, [max(0.1, v) for v in med("incremental", "repair_ms")]),
+                         ("F", ORANGE, [max(0.1, v) for v in med("full", "repair_ms")])]),
+        ], [("Inkrementale (vetëm anijet e prekura)", BLUE), ("Rillogaritje e plotë", ORANGE)], width_each=470)
+    if (OUT / "exact-vs-heuristic.csv").exists():
+        rows = read("exact-vs-heuristic.csv")
+        ns = sorted({int(r["n"]) for r in rows})
+        def mean(method, field):  # None where the method did not run (enumeration stops at n = 8).
+            out = []
+            for n in ns:
+                vals = [float(r[field]) for r in rows if int(r["n"]) == n and r["method"] == method]
+                out.append(statistics.mean(vals) if vals else None)
+            return out
+        present = lambda *lists: [v for values in lists for v in values if v is not None]
+        groups = [f"n={n}" for n in ns]
+        leaves = present(mean("bnb", "evaluated"), mean("exhaustive", "evaluated"))
+        figure("exact-gap.svg", [
+            dict(title="Largësia mesatare nga optimumi i B&B", ylabel="Humbja e Q", groups=groups, lo=0,
+                 series=[("G", BLUE, mean("greedy", "gap")), ("HC", ORANGE, mean("hill", "gap")),
+                         ("SA", AQUA, mean("annealing", "gap"))]),
+        ], [("Greedy", BLUE), ("Hill climbing", ORANGE), ("Simulated annealing", AQUA)], width_each=640)
+        figure("exact-search.svg", [
+            dict(title="Renditje të plota të vlerësuara", ylabel="Renditje (shkallë log)", groups=groups, kind="line",
+                 log=True, lo=min(leaves), hi=max(leaves),
+                 series=[("B&B", BLUE, mean("bnb", "evaluated")), ("n!", ORANGE, mean("exhaustive", "evaluated"))]),
+            dict(title="Koha mesatare", ylabel="Milisekonda (shkallë log)", groups=groups, kind="line", log=True,
+                 lo=min(present(mean("bnb", "ms"), mean("exhaustive", "ms"))),
+                 hi=max(present(mean("bnb", "ms"), mean("exhaustive", "ms"))),
+                 series=[("B&B", BLUE, mean("bnb", "ms")), ("n!", ORANGE, mean("exhaustive", "ms"))]),
+        ], [("Branch and Bound", BLUE), ("Enumerim i plotë (n!)", ORANGE)], width_each=470)
+    if (OUT / "worst-case.csv").exists():
+        rows = read("worst-case.csv")
+        cases = list(dict.fromkeys(r["case"] for r in rows))
+        med = lambda field: [statistics.median(float(r[field]) for r in rows if r["case"] == c) for c in cases]
+        done = [100 * c / m for c, m in zip(med("completed"), med("missions"))]
+        figure("worst-case.svg", [
+            dict(title="Misione të përfunduara", ylabel="% e misioneve", groups=cases, lo=0, hi=100,
+                 series=[("", BLUE, done)]),
+            dict(title="Koha e planifikimit (mediana)", ylabel="Sekonda", groups=cases, lo=0,
+                 series=[("", BLUE, [v / 1000 for v in med("schedule_ms")])]),
+        ], [("Large, përmbajtje bazë", BLUE)], width_each=520)
+
+
 if __name__ == "__main__":
     if "--skip-runs" not in sys.argv:
         measure()
     plot()
+    plot_new()

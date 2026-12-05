@@ -20,9 +20,10 @@ foreach ($name in @('galaxy','optimization')) {
 if ($LASTEXITCODE -ne 0) { throw 'Application build failed' }
 Write-Output 'Application compiled'
 & $Compiler @common "$projectDirectory/tools/route_benchmark.cpp" @objects -o (Join-Path $BuildDirectory 'route_benchmark.exe')
+& $Compiler @common "$projectDirectory/tools/exact_benchmark.cpp" @objects -o (Join-Path $BuildDirectory 'exact_benchmark.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Route benchmark build failed' }
 if (!$SkipTests) {
-    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective','forecast_budget','weighted_nearby','algorithms')) {
+    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective','forecast_budget','weighted_nearby','algorithms','exact')) {
         $test = Join-Path $BuildDirectory "$name-test.exe"
         & $Compiler @common "$projectDirectory/tests/${name}_test.cpp" @objects -o $test
         if ($LASTEXITCODE -ne 0) { throw "$name build failed" }

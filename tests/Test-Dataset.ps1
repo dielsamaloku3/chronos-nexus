@@ -87,6 +87,19 @@ $output=& $Executable --dataset $reactiveExample --planner hybrid --summary 2>&1
 if($LASTEXITCODE -ne 1){throw 'Hybrid accepted missing horizon'}
 $output=& $Executable --dataset $reactiveExample --planner invalid --summary 2>&1
 if($LASTEXITCODE -ne 1){throw 'Invalid planner accepted'}
+# Exact Branch and Bound: proven optimum on a one-mission example, chosen by
+# auto for tiny operational instances, refused with the civilization objective.
+$routeRepair = Join-Path (Split-Path $PSScriptRoot) 'examples/route-repair'
+foreach($planner in @('exact','auto')) {
+    $output=& $Executable --dataset $routeRepair --until-hours 48 --planner $planner --objective operational --summary --report "$directory/exact-$planner.csv" 2>&1
+    if($LASTEXITCODE -ne 0){throw "Exact planner CLI failed: $output"}
+    $r=Import-Csv "$directory/exact-$planner.csv"
+    if($r.planner -ne 'exact' -or $r.search_time_limit -ne 0 -or [double]$r.search_best_score -lt [double]$r.search_baseline_score){throw "Exact planner report incorrect ($planner)"}
+}
+$output=& $Executable --dataset $routeRepair --until-hours 48 --planner exact --summary 2>&1
+if($LASTEXITCODE -ne 1){throw 'Exact planner accepted the civilization objective'}
+$output=& $Executable --dataset $routeRepair --until-hours 48 --replan sideways --summary 2>&1
+if($LASTEXITCODE -ne 1){throw 'Invalid replan mode accepted'}
 Write-Output 'Planner CLI checks passed'
 $routeExample=Join-Path (Split-Path $PSScriptRoot) 'examples/route-repair'
 $output=& $Executable --dataset $routeExample --until-hours 24 --summary --report "$directory/route-repair.csv" 2>&1

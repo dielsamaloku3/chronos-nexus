@@ -48,11 +48,18 @@ FlowResult MinCostFlow::solve(std::size_t source, std::size_t sink,
 
     FlowResult result;
     const std::size_t n = graph_.size();
-    constexpr double eps = 1e-10;
+    constexpr double eps = 1e-10; // Capacity tolerance.
+    // Distance tolerance relative to the cost magnitude: with large costs an
+    // absolute 1e-10 lets rounding form tiny negative cycles and SPFA loops.
+    double costMagnitude = 1.0;
+    for (const auto& edges : graph_)
+        for (const auto& edge : edges) costMagnitude = std::max(costMagnitude, std::abs(edge.cost));
+    const double costEps = 1e-12 * costMagnitude * static_cast<double>(std::max<std::size_t>(n, 1));
     while (result.flow + eps < flowLimit) {
         std::vector<double> dist(n, std::numeric_limits<double>::infinity());
         std::vector<std::size_t> parentNode(n, n), parentEdge(n, 0);
         std::vector<bool> inQueue(n, false);
+        std::vector<std::size_t> relaxations(n, 0);
         std::queue<std::size_t> queue;
         dist[source] = 0.0;
         queue.push(source);
@@ -65,8 +72,12 @@ FlowResult MinCostFlow::solve(std::size_t source, std::size_t sink,
             inQueue[u] = false;
             for (std::size_t i = 0; i < graph_[u].size(); ++i) {
                 const Edge& edge = graph_[u][i];
-                if (edge.capacity <= eps || dist[u] + edge.cost >= dist[edge.to] - eps)
+                if (edge.capacity <= eps || dist[u] + edge.cost >= dist[edge.to] - costEps)
                     continue;
+                // A node improved n times lies on a negative cycle, which the
+                // successive-shortest-path invariant rules out except through
+                // rounding: stop relaxing it instead of looping forever.
+                if (++relaxations[edge.to] > n) continue;
                 dist[edge.to] = dist[u] + edge.cost;
                 parentNode[edge.to] = u;
                 parentEdge[edge.to] = i;

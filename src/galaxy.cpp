@@ -24,7 +24,9 @@ bool validRoute(const Route& route) {
            std::isfinite(route.capacity) && route.capacity >= 0.0 &&
            validProbability(route.reliability) &&
            std::isfinite(route.maxDelayFraction) && route.maxDelayFraction >= 0.0 &&
-           route.maxDelayFraction <= 10.0;
+           route.maxDelayFraction <= 10.0 &&
+           std::isfinite(route.maxEarlyFraction) && route.maxEarlyFraction >= 0.0 &&
+           route.maxEarlyFraction <= 0.9;
 }
 
 bool validWeights(const RouteWeights& weights) {

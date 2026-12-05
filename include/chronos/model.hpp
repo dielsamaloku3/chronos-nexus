@@ -56,6 +56,9 @@ struct Route {
     // Travel time may run up to travelHours * (1 + maxDelayFraction); 0 means
     // deterministic. Read from the optional route-uncertainty.csv.
     double maxDelayFraction{};
+    // Fastest realisation: travelHours * (1 - maxEarlyFraction), in [0, 0.9].
+    // travelHours is the nominal (planned) time between the two bounds.
+    double maxEarlyFraction{};
 };
 
 struct Spacecraft {

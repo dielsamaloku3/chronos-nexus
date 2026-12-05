@@ -168,14 +168,19 @@ struct ForecastFlowStats {
 // Proactive supply as one transportation problem per resource, solved with
 // the project's min-cost flow (successive shortest paths):
 //   source -> donor d            capacity: spare stock of d over the horizon
-//   donor d -> shortage s        capacity: min(spare, path bottleneck), cost: path hours
-//   shortage s -> sink           capacity: units missing at s,
+//   donor d -> shortage s        capacity: min(spare, path bottleneck),
+//                                cost: weighted transport cost of the path
+//                                (distance, fuel, time, risk, unreliability)
+//   shortage s -> sink           capacity: units missing at s (at most its
+//                                storage, so deliveries create no waste),
 //                                cost: K * (maxImportance - importance(s))
-// Donor arcs come from one reverse Dijkstra per shortage (time weights,
-// deadline pruning), at most donorLimit donors each. Every unit crosses exactly
-// one sink arc, so among maximum flows the solver minimizes travel hours plus
-// K times the importance lost, i.e. it delivers as much as possible and gives
-// contested stock to the most important shortages. Unlike the greedy rule
+// Donor arcs come from one reverse Dijkstra per shortage with the mission
+// profile's weights (Medicine uses the emergency profile) and deadline
+// pruning on raw hours, at most donorLimit donors each. Every unit crosses
+// exactly one sink arc, so among maximum flows the solver minimizes
+// transport cost + risk plus K times the importance lost. K exceeds every
+// arc cost, so it delivers as much as possible and gives contested stock to
+// the most important shortages. Unlike the greedy rule
 // (one donor per shortage, first come first served), a shortage may be split
 // across donors and a donor across shortages. Each arc flow becomes missions
 // of at most the largest ship cargo. Spare stock keeps the donor's own net
@@ -184,7 +189,8 @@ inline ForecastFlowStats appendShortageMissionsFlow(
     const Galaxy& galaxy, const std::vector<ResourceForecast>& forecasts,
     const std::vector<Spacecraft>& ships, TimePoint now, double horizonDays,
     std::vector<Mission>& missions, const std::unordered_set<Id>& reservedIds = {},
-    SearchBudget* budget = nullptr, std::size_t donorLimit = 16) {
+    SearchBudget* budget = nullptr, std::size_t donorLimit = 16,
+    const MissionRouteProfiles& profiles = {}) {
     ForecastFlowStats stats;
     double maxCargo = 0.0, maxSpeed = 0.0;
     for (const auto& ship : ships) {
@@ -204,7 +210,6 @@ inline ForecastFlowStats appendShortageMissionsFlow(
         if (forecast.projectedStock < 0 && std::isfinite(forecast.daysUntilShortage))
             byResource[forecast.resource].push_back(forecast);
     Id nextId = 1;
-    constexpr double K = 1000.0; // Importance penalty per unit, far above any path hours.
     for (auto& [resource, shortages] : byResource) {
         std::sort(shortages.begin(), shortages.end(), [](const auto& a, const auto& b) {
             if (a.daysUntilShortage != b.daysUntilShortage) return a.daysUntilShortage < b.daysUntilShortage;
@@ -221,7 +226,9 @@ inline ForecastFlowStats appendShortageMissionsFlow(
         for (const auto& shortage : shortages) // Report demand of every shortage, searched or not.
             stats.requested += std::min(-shortage.projectedStock,
                 galaxy.findPlanet(shortage.planet)->resources.at(resource).capacity);
-        struct Arc { std::size_t shortage; Id donor; double capacity; double hours; };
+        const RouteWeights weights = resource == ResourceType::Medicine
+            ? profiles.emergencyMedical : profiles.standard;
+        struct Arc { std::size_t shortage; Id donor; double capacity; double cost; };
         std::vector<Arc> arcs;
         std::vector<double> requested(shortages.size()), weight(shortages.size());
         for (std::size_t i = 0; i < shortages.size(); ++i) {
@@ -233,14 +240,14 @@ inline ForecastFlowStats appendShortageMissionsFlow(
             weight[i] = recipient.strategicImportance * stock.importance;
             const double deadline = now + 24.0 * shortage.daysUntilShortage;
             std::size_t found = 0;
-            galaxy.reverseShortestTree(shortage.planet, RouteWeights{.time = 1.0},
+            galaxy.reverseShortestTree(shortage.planet, weights,
                 std::max(0.0, (deadline - now) * maxSpeed), budget,
                 [&](Id donor, const ReverseRouteTree::Node& node) {
                     if (donor == shortage.planet) return false;
                     if (budget && !budget->candidate()) return true;
                     const double capacity = std::min(spare(donor), node.bottleneck);
                     if (capacity <= 1e-9) return false;
-                    arcs.push_back({i, donor, capacity, node.hours});
+                    arcs.push_back({i, donor, capacity, node.cost});
                     return ++found >= donorLimit;
                 });
         }
@@ -250,14 +257,21 @@ inline ForecastFlowStats appendShortageMissionsFlow(
         const std::size_t source = 0, sink = 1, firstDonor = 2,
             firstShortage = firstDonor + donorIndex.size();
         MinCostFlow flow(firstShortage + shortages.size());
-        double maxWeight = 0.0;
+        double maxWeight = 0.0, maxCost = 0.0;
         for (const double w : weight) maxWeight = std::max(maxWeight, w);
+        for (const auto& arc : arcs) maxCost = std::max(maxCost, arc.cost);
+        // Arc costs are normalized into [0, 1) and the importance penalty per
+        // unit is K = 1000, so covering a more important shortage beats any
+        // cheaper path while all costs stay small: large magnitudes would let
+        // rounding create tiny negative cycles in the residual graph.
+        const double costScale = 1.0 + maxCost;
+        constexpr double K = 1000.0;
         for (const auto& [donor, index] : donorIndex)
             (void)flow.addTrackedEdge(source, firstDonor + index, spare(donor), 0.0);
         std::vector<FlowEdgeHandle> handles;
         for (const auto& arc : arcs)
             handles.push_back(flow.addTrackedEdge(firstDonor + donorIndex.at(arc.donor),
-                firstShortage + arc.shortage, arc.capacity, arc.hours));
+                firstShortage + arc.shortage, arc.capacity, arc.cost / costScale));
         double total = 0.0;
         for (std::size_t i = 0; i < shortages.size(); ++i) {
             (void)flow.addTrackedEdge(firstShortage + i, sink, requested[i], K * (maxWeight - weight[i]));

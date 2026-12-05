@@ -13,6 +13,11 @@ struct ResponseOptions {
     bool enabled{};
     double horizonDays{5};
     MissionRouteProfiles profiles;
+    // Route events: false (default) = incremental repair, only the pending
+    // plans of ships whose route changed are rescheduled; true = the
+    // full-replanning baseline, every pending plan is rescheduled after every
+    // route event (used to measure what incremental repair saves).
+    bool fullReplan{};
 };
 struct DeliveryResults {
     std::vector<Mission> eventMissions;
@@ -527,11 +532,12 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             std::unordered_set<Id> committed;
             // No pending plan uses the changed route: nothing to invalidate, so
             // skip the O(journeys) pass.
-            if(!affectedShips.empty()) for(const auto& [id,journey]:journeys) {
+            if(!affectedShips.empty() || responseOptions.fullReplan) for(const auto& [id,journey]:journeys) {
                 const auto& a=journey.assignment;
                 const auto affected=affectedShips.find(a.spacecraftId);
                 const bool pending=!started.contains(id) && !finishedMissions.contains(id);
-                if(pending && affected!=affectedShips.end() && a.departure>=affected->second) invalid.push_back(id);
+                if(pending && (responseOptions.fullReplan ||
+                    (affected!=affectedShips.end() && a.departure>=affected->second))) invalid.push_back(id);
                 else {
                     if(pending || pickedUp.contains(id) || started.contains(id))
                         detail::reserveRouteCapacity(galaxy,retained,a.cargoRouteIds,a.cargoAmount);
@@ -551,6 +557,19 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 std::vector<Spacecraft> freeShips;
                 for(const auto& [id,ship]:result.spacecraft)
                     if(!ship.destroyed && !busy.contains(id) && !committed.contains(id)) freeShips.push_back(ship);
+                // The full baseline replans every pending plan, so a ship now in
+                // flight joins too, from its current destination once it
+                // arrives (fuel for the rest of its leg already deducted).
+                if(responseOptions.fullReplan) for(const auto& [shipId,missionId]:busy) {
+                    const auto ship=result.spacecraft.find(shipId);
+                    const auto journey=journeys.find(missionId);
+                    if(ship==result.spacecraft.end() || ship->second.destroyed || journey==journeys.end()) continue;
+                    Spacecraft future=ship->second;
+                    future.location=byId.at(missionId).destination;
+                    future.availableAt=std::max(event.time,journey->second.assignment.arrival);
+                    if(!pickedUp.contains(missionId)) future.fuel-=journey->second.deliveryFuel;
+                    if(future.fuel>=0) freeShips.push_back(future);
+                }
                 std::sort(freeShips.begin(),freeShips.end(),[](const auto& a,const auto& b){return a.id<b.id;});
                 const auto repair=repairUrgentMissions(snapshot,freeShips,affected,event.time,affected.size(),{},{},freeShips.size()>kRepairAllShips?kRepairShips:0,&retained);
                 result.repairNodes+=repair.schedule.routeNodesExplored;

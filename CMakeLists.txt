@@ -20,10 +20,12 @@ endif()
 # Route-planning comparison tool (Dijkstra, A* with landmarks, Pareto search).
 add_executable(route_benchmark tools/route_benchmark.cpp src/galaxy.cpp src/optimization.cpp)
 target_include_directories(route_benchmark PRIVATE include)
+add_executable(exact_benchmark tools/exact_benchmark.cpp src/galaxy.cpp src/optimization.cpp)
+target_include_directories(exact_benchmark PRIVATE include)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test_name inventory fleet repair resource_event simulation reactive construction hybrid uncertainty optimization route_event metadata score world_event selective forecast_budget weighted_nearby algorithms)
+    foreach(test_name inventory fleet repair resource_event simulation reactive construction hybrid uncertainty optimization route_event metadata score world_event selective forecast_budget weighted_nearby algorithms exact)
         add_executable(${test_name}_test tests/${test_name}_test.cpp src/galaxy.cpp src/optimization.cpp)
         target_include_directories(${test_name}_test PRIVATE include)
         # Assertions are test checks and must remain active in Release builds.

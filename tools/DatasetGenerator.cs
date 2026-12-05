@@ -345,7 +345,7 @@ public static class ChronosDatasets
         var unstable = new HashSet<int>(wormholes);
         using (var spread = Open(directory, "route-uncertainty.csv"))
         {
-            spread.WriteLine("id,max_delay_fraction");
+            spread.WriteLine("id,max_delay_fraction,max_early_fraction");
             for (int id = 1; id <= routes; id++)
             {
                 int roll = u.Next(100);
@@ -353,7 +353,11 @@ public static class ChronosDatasets
                     : roll < 70 ? 0.1 + 0.2 * u.NextDouble()
                     : roll < 95 ? 0.3 + 0.3 * u.NextDouble()
                     : 0.6 + 0.4 * u.NextDouble();
-                spread.WriteLine(string.Format(Invariant, "{0},{1:0.00}", id, f));
+                // Early range from the same draw (no extra random numbers, so
+                // every delay value is unchanged): 0.4 f, at most 0.3. A nominal
+                // 10 h route with f = 0.5 takes 8 to 15 h, as in the specification.
+                double e = Math.Min(0.3, 0.4 * f);
+                spread.WriteLine(string.Format(Invariant, "{0},{1:0.00},{2:0.00}", id, f, e));
             }
         }
     }

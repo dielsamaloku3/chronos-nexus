@@ -27,5 +27,18 @@ int main() {
     r.reliability=1; check(galaxy.updateRoute(1,r)); fleet[0].reliability=0;
     const auto brokenShip=stressTestPlan(galaxy,fleet,missions,plan,10,3,0,42);
     for(const auto& sample:brokenShip.samples) check(sample.completed==0 && sample.failed==1);
-    std::cout << "Uncertainty checks passed: delays, outages, ship failure, deterministic replay\n";
+    // Early arrivals: nominal 2 h may take 1 h to 2 h (early 0.5, no delay),
+    // so the 2 h deadline always holds; with delay 1.0 too (1 h to 4 h) some
+    // runs arrive late and some on time, and replays stay deterministic.
+    fleet[0].reliability=1; r.maxEarlyFraction=0.5; check(galaxy.updateRoute(1,r));
+    const auto early=stressTestPlan(galaxy,fleet,missions,plan,10,20,0,42);
+    for(const auto& sample:early.samples) check(sample.completed==1 && sample.failed==0);
+    r.maxDelayFraction=1.0; check(galaxy.updateRoute(1,r));
+    const auto mixed=stressTestPlan(galaxy,fleet,missions,plan,10,40,0,42);
+    std::size_t onTime=0;
+    for(const auto& sample:mixed.samples) onTime+=sample.completed;
+    check(onTime>0 && onTime<mixed.samples.size());
+    check(mixed.meanScore==stressTestPlan(galaxy,fleet,missions,plan,10,40,0,42).meanScore);
+    r.maxEarlyFraction=0.95; check(!galaxy.updateRoute(1,r)); // Above the 0.9 limit.
+    std::cout << "Uncertainty checks passed: delays, early arrivals, outages, ship failure, deterministic replay\n";
 }
