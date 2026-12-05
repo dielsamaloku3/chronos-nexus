@@ -165,6 +165,12 @@ graph until release. References to new locations/routes are valid only at or
 after their release. IDs of future missions are reserved to avoid collisions
 with generated jobs; their operational contents are not given to the planner.
 
+Event severity is carried by each event's value rather than a separate column:
+the new rate or production factor (`events.csv`, e.g. `0.4` for a 60% drop), the
+new risk in `[0,1]` (`route-events.csv`), the failure duration
+(`ship-events.csv`), the new population, or the released mission's priority and
+importance. Each row names its time, type and affected object.
+
 ### events.csv
 
 ```csv
