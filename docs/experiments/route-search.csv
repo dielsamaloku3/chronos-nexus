@@ -1,0 +1,5 @@
+dataset,locations,routes,queries,dijkstra_nodes,astar_nodes,astar_reduction_percent,dijkstra_ms,astar_ms,cost_mismatches,constrained_queries,scalar_feasible,pareto_feasible,pareto_only,pareto_nodes,pareto_labels,pareto_dominated,pareto_truncated,pareto_ms,landmark_setup_ms
+Small-full,100,500,300,49.3633,25.9167,47.4981,0.008853,0.00769167,0,300,296,300,4,29.0233,1.13667,0.05,0,0.00659967,0.6244
+Medium-full,1000,10000,300,482.45,282.823,41.3777,0.140699,0.112095,0,300,295,300,5,312.093,16.9033,3.09333,0,0.118143,9.4041
+Large-full,10000,100000,300,4914.91,3125.44,36.409,2.95797,2.77218,0,300,66,292,226,26678.2,41276.3,60804.7,44,47.5769,207.268
+Large,10000,100000,300,4914.91,3125.95,36.3986,2.88315,2.488,0,300,113,283,170,14279.4,1057.54,10.15,0,8.9514,146.994

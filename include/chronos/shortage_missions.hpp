@@ -3,6 +3,7 @@
 #include "chronos/mission_scheduler.hpp"
 #include "chronos/optimization.hpp"
 
+#include <map>
 #include <unordered_set>
 
 namespace chronos {
@@ -42,9 +43,8 @@ inline void appendShortageMissions(
     }
 
     Id nextId = 1;
-    const auto planetIds = galaxy.planetIds();
     std::unordered_map<Id,std::vector<Id>> incoming;
-    if(donorLimit) for(auto id:planetIds) for(auto rid:galaxy.outgoingRoutes(id)) {
+    if(donorLimit) for(auto id:galaxy.planetIds()) for(auto rid:galaxy.outgoingRoutes(id)) {
         const auto* route=galaxy.findRoute(rid);
         if(route && route->available) incoming[route->to].push_back(id);
     }
@@ -76,7 +76,48 @@ inline void appendShortageMissions(
                     if(visited.insert(from).second) queue.push(from);
             }
         }
-        const auto& donors=donorLimit ? nearbyDonors : planetIds;
+        if(!donorLimit) {
+            // Exhaustive mode via one reverse Dijkstra (time weights) from the
+            // recipient instead of one forward Dijkstra per donor. Donors are
+            // met in nondecreasing travel time, so the first donor that can
+            // send the full requested amount over a capacity-feasible tree path
+            // is the best choice under the rule "largest amount, then lowest
+            // cost". Smaller offers seen before it are kept as fallbacks.
+            // Locations beyond the deadline (at the fastest ship speed) are
+            // pruned. When a tree path lacks capacity for a donor's amount,
+            // that donor falls back to a capacity-filtered forward search.
+            const double maxHours = std::max(0.0, (deadline - now) * maxSpeed);
+            galaxy.reverseShortestTree(shortage.planet, RouteWeights{.time = 1.0}, maxHours, budget,
+                [&](Id donorId, const ReverseRouteTree::Node& node) {
+                    if (donorId == shortage.planet) return false;
+                    if (budget && !budget->candidate()) return true;
+                    const auto& stocks = galaxy.findPlanet(donorId)->resources;
+                    const auto stock = stocks.find(shortage.resource);
+                    if (stock == stocks.end()) return false;
+                    const double reserve = std::max(0.0, stock->second.consumptionPerDay -
+                        stock->second.productionPerDay) * shortage.daysUntilShortage;
+                    const double amount = std::min(requested,
+                        stock->second.stored - reserve - reserved[shortage.resource][donorId]);
+                    if (amount <= 0.0) return false;
+                    double cost = node.cost;
+                    if (node.bottleneck + 1e-10 < amount) {
+                        const auto route = galaxy.shortestRoute(donorId, shortage.planet,
+                            RouteWeights{.time = 1.0}, nullptr, amount, budget);
+                        if (!route.plan || now + route.plan->travelHours / maxSpeed > deadline) return false;
+                        cost = route.plan->weightedCost;
+                    } else if (now + node.hours / maxSpeed > deadline) return false;
+                    if (amount > bestAmount || (amount == bestAmount &&
+                        (cost < bestCost || (cost == bestCost && donorId < bestDonor)))) {
+                        bestAmount = amount;
+                        bestCost = cost;
+                        bestDonor = donorId;
+                    }
+                    // A full offer on the cheapest feasible path cannot be beaten
+                    // by any later (costlier) donor.
+                    return bestAmount >= requested && node.bottleneck + 1e-10 >= amount;
+                });
+        }
+        const auto& donors=donorLimit ? nearbyDonors : std::vector<Id>{};
         for (const Id donorId : donors) {
             if(budget && !budget->candidate()) break;
             if (donorId == shortage.planet) continue;
@@ -113,6 +154,142 @@ inline void appendShortageMissions(
             recipient.strategicImportance * recipientStock.importance, 0.0});
         reserved[shortage.resource][bestDonor] += bestAmount;
     }
+}
+
+struct ForecastFlowStats {
+    double requested{};      // Units the forecast asks for.
+    double planned{};        // Units the min-cost flow assigns to missions.
+    double weightedCovered{};// Sum of importance * planned units.
+    std::size_t donorArcs{};
+    std::uint64_t augmentations{};
+    std::size_t missions{};
+};
+
+// Proactive supply as one transportation problem per resource, solved with
+// the project's min-cost flow (successive shortest paths):
+//   source -> donor d            capacity: spare stock of d over the horizon
+//   donor d -> shortage s        capacity: min(spare, path bottleneck), cost: path hours
+//   shortage s -> sink           capacity: units missing at s,
+//                                cost: K * (maxImportance - importance(s))
+// Donor arcs come from one reverse Dijkstra per shortage (time weights,
+// deadline pruning), at most donorLimit donors each. Every unit crosses exactly
+// one sink arc, so among maximum flows the solver minimizes travel hours plus
+// K times the importance lost, i.e. it delivers as much as possible and gives
+// contested stock to the most important shortages. Unlike the greedy rule
+// (one donor per shortage, first come first served), a shortage may be split
+// across donors and a donor across shortages. Each arc flow becomes missions
+// of at most the largest ship cargo. Spare stock keeps the donor's own net
+// consumption for the whole forecast horizon, so no donor is pushed short.
+inline ForecastFlowStats appendShortageMissionsFlow(
+    const Galaxy& galaxy, const std::vector<ResourceForecast>& forecasts,
+    const std::vector<Spacecraft>& ships, TimePoint now, double horizonDays,
+    std::vector<Mission>& missions, const std::unordered_set<Id>& reservedIds = {},
+    SearchBudget* budget = nullptr, std::size_t donorLimit = 16) {
+    ForecastFlowStats stats;
+    double maxCargo = 0.0, maxSpeed = 0.0;
+    for (const auto& ship : ships) {
+        if (!std::isfinite(ship.speed) || ship.speed <= 0) continue;
+        maxCargo = std::max(maxCargo, ship.cargoCapacity);
+        maxSpeed = std::max(maxSpeed, ship.speed);
+    }
+    if (maxSpeed == 0 || maxCargo <= 0 || donorLimit == 0) return stats;
+    std::unordered_set<Id> missionIds = reservedIds;
+    std::unordered_map<ResourceType, std::unordered_map<Id, double>> reserved;
+    for (const auto& mission : missions) {
+        missionIds.insert(mission.id);
+        reserved[mission.cargoType][mission.origin] += mission.cargoAmount;
+    }
+    std::map<ResourceType, std::vector<ResourceForecast>> byResource;
+    for (const auto& forecast : forecasts)
+        if (forecast.projectedStock < 0 && std::isfinite(forecast.daysUntilShortage))
+            byResource[forecast.resource].push_back(forecast);
+    Id nextId = 1;
+    constexpr double K = 1000.0; // Importance penalty per unit, far above any path hours.
+    for (auto& [resource, shortages] : byResource) {
+        std::sort(shortages.begin(), shortages.end(), [](const auto& a, const auto& b) {
+            if (a.daysUntilShortage != b.daysUntilShortage) return a.daysUntilShortage < b.daysUntilShortage;
+            return a.planet < b.planet;
+        });
+        auto spare = [&](Id donor) {
+            const auto& stocks = galaxy.findPlanet(donor)->resources;
+            const auto stock = stocks.find(resource);
+            if (stock == stocks.end()) return 0.0;
+            const double reserve = std::max(0.0, stock->second.consumptionPerDay -
+                stock->second.productionPerDay) * horizonDays;
+            return std::max(0.0, stock->second.stored - reserve - reserved[resource][donor]);
+        };
+        for (const auto& shortage : shortages) // Report demand of every shortage, searched or not.
+            stats.requested += std::min(-shortage.projectedStock,
+                galaxy.findPlanet(shortage.planet)->resources.at(resource).capacity);
+        struct Arc { std::size_t shortage; Id donor; double capacity; double hours; };
+        std::vector<Arc> arcs;
+        std::vector<double> requested(shortages.size()), weight(shortages.size());
+        for (std::size_t i = 0; i < shortages.size(); ++i) {
+            if (budget && !budget->check()) break;
+            const auto& shortage = shortages[i];
+            const auto& recipient = *galaxy.findPlanet(shortage.planet);
+            const auto& stock = recipient.resources.at(resource);
+            requested[i] = std::min(-shortage.projectedStock, stock.capacity);
+            weight[i] = recipient.strategicImportance * stock.importance;
+            const double deadline = now + 24.0 * shortage.daysUntilShortage;
+            std::size_t found = 0;
+            galaxy.reverseShortestTree(shortage.planet, RouteWeights{.time = 1.0},
+                std::max(0.0, (deadline - now) * maxSpeed), budget,
+                [&](Id donor, const ReverseRouteTree::Node& node) {
+                    if (donor == shortage.planet) return false;
+                    if (budget && !budget->candidate()) return true;
+                    const double capacity = std::min(spare(donor), node.bottleneck);
+                    if (capacity <= 1e-9) return false;
+                    arcs.push_back({i, donor, capacity, node.hours});
+                    return ++found >= donorLimit;
+                });
+        }
+        if (arcs.empty()) continue;
+        std::unordered_map<Id, std::size_t> donorIndex;
+        for (const auto& arc : arcs) donorIndex.try_emplace(arc.donor, donorIndex.size());
+        const std::size_t source = 0, sink = 1, firstDonor = 2,
+            firstShortage = firstDonor + donorIndex.size();
+        MinCostFlow flow(firstShortage + shortages.size());
+        double maxWeight = 0.0;
+        for (const double w : weight) maxWeight = std::max(maxWeight, w);
+        for (const auto& [donor, index] : donorIndex)
+            (void)flow.addTrackedEdge(source, firstDonor + index, spare(donor), 0.0);
+        std::vector<FlowEdgeHandle> handles;
+        for (const auto& arc : arcs)
+            handles.push_back(flow.addTrackedEdge(firstDonor + donorIndex.at(arc.donor),
+                firstShortage + arc.shortage, arc.capacity, arc.hours));
+        double total = 0.0;
+        for (std::size_t i = 0; i < shortages.size(); ++i) {
+            (void)flow.addTrackedEdge(firstShortage + i, sink, requested[i], K * (maxWeight - weight[i]));
+            total += requested[i];
+        }
+        const auto solved = flow.solve(source, sink, total);
+        stats.augmentations += solved.augmentations;
+        stats.donorArcs += arcs.size();
+        for (std::size_t a = 0; a < arcs.size(); ++a) {
+            double amount = flow.edgeFlow(handles[a]);
+            if (amount <= 1e-6) continue;
+            const auto& shortage = shortages[arcs[a].shortage];
+            const double importance = weight[arcs[a].shortage];
+            stats.planned += amount;
+            stats.weightedCovered += importance * amount;
+            reserved[resource][arcs[a].donor] += amount;
+            while (amount > 1e-6) {
+                const double load = std::min(amount, maxCargo);
+                amount -= load;
+                while (missionIds.contains(nextId)) {
+                    if (nextId == std::numeric_limits<Id>::max())
+                        throw std::overflow_error("Mission ID space exhausted");
+                    ++nextId;
+                }
+                missionIds.insert(nextId);
+                missions.push_back({nextId, arcs[a].donor, shortage.planet, resource, load,
+                    now + 24.0 * shortage.daysUntilShortage, importance, importance, 0.0});
+                ++stats.missions;
+            }
+        }
+    }
+    return stats;
 }
 
 } // namespace chronos

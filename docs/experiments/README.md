@@ -1,130 +1,97 @@
-Current evaluation: [final results](final-summary.md), [methodology](final-methodology.md), and [verification](final-validation.md).
+# Experimental evidence
 
-The material below is a historical record. Its earlier pending-work statements and operational scores describe those earlier versions; current implementation status is in the main README and requirement audit.
+This folder holds the measurements cited by the main [README](../../README.md).
+Earlier exploratory runs (19–22 November) were removed once the final evaluation
+and the weighted scheduler comparison superseded them; they remain in Git history.
 
-# Initial experiments, 19 November 2026
+## Algorithm comparisons (5 December 2026)
 
-The generator used seed 42 and the documented Small and Medium presets.
-Build used GCC 15.2.0, C++20, -O2, -Wall, -Wextra, -Wpedantic on Windows.
-Every run simulated 240 hours. CPU identification was unavailable to the session.
-No timed resource events or optional additional resource stocks were added to
-these benchmark inputs.
+Produced by `python tools/Run-AlgorithmComparison.py` (Windows; it generates the
+datasets with seed 42 and runs `build/chronos_nexus.exe` and
+`build/route_benchmark.exe`). `--skip-runs` only redraws the figures (plain
+SVG, no plotting library); `--only route,forecast,scaling` reruns named parts.
+Route-search, forecast and scaling rows were measured after the flat-array
+graph change; robustness and metaheuristic rows before it (their outcomes are
+identical, only times differ).
 
-| Experiment | Runs | Assigned | Completed | Failed | Unmet consumption | Total compute time |
-|---|---:|---:|---:|---:|---:|---|
-| Small, no forecast, before route cache | 3 | 42 | 36 | 6 | 7,081 | median 35.83 ms |
-| Small, five-day forecast, cache enabled | 3 | 45 | 39 | 6 | 6,414 | median 40.70 ms |
-| Small, five-day forecast, cache disabled | 3 | 45 | 39 | 6 | 6,414 | median 45.34 ms |
-| Medium, no forecast, before route cache | 1 | 482 | 443 | 39 | 40,830 | 33,308.13 ms |
-| Medium, no forecast, cache enabled | 1 | 482 | 443 | 39 | 40,830 | 22,526.91 ms |
+- `route-search.csv`, `route-search.svg`: 300 random queries per dataset;
+  Dijkstra vs A* with landmarks (settled locations, equal costs) and scalar
+  cheapest path vs the Pareto constrained search.
+- `forecast-allocation.csv`, `forecast-allocation.svg`: min-cost flow vs greedy
+  supply for forecast shortages.
+- `robustness.csv`, `robustness.svg`: expected vs worst-case deadline checks,
+  each plan stress-tested in 20 scenarios with route delays.
+- `metaheuristic.csv`, `metaheuristic.svg`: simulated annealing vs hill climbing,
+  four Small datasets, five seeds, 40 and 150 evaluations.
+- `scaling-current.csv`, `scaling-current.svg`: the default pipeline at every
+  size, basic and full content (three repetitions; one for Extreme).
 
-No-forecast Small has 50 input missions. Forecast adds seven supply missions.
-The shortage reduction is 667 units over this horizon. Timings exclude console
-and report writing. Initial runs include cold effects; builds and other laptop
-work may have overlapped. Medium has only one observation per variant. These are
-exploratory results, not a statistically controlled speedup claim.
+## Current scheduler: weighted, stock-aware nearby search (4 December 2026)
 
-For the same Small forecast workload, route caching reduces explored nodes from
-33,265 to 29,449 and records 513 reused delivery searches. Quality counts are
-identical between cached and uncached variants. Medium quality fields were also
-compared and matched. Raw per-run data is included alongside this file.
+- [weighted-nearby-comparison.csv](weighted-nearby-comparison.csv): the BFS,
+  stock-blind scheduler (`--nearby-search bfs --no-stock-check`) against the
+  default (`--planner auto`). It covers Small to Extreme under the quick budget
+  (2M queue pops, 10k candidate checks) and Large to Extreme 4x under the
+  extended budget (8M, 400k, event reaction). The two `Extreme-1.5M-routes` rows
+  use the current Extreme preset (1,500,000 routes, 100,000 missions, 20,000
+  ships) with the
+  launcher's doubled budget (16M, 800k). Each row is one process run on a
+  4-core i5-7200U laptop. Columns: completed, failed and unscheduled missions;
+  full quality Q; compute seconds; peak resident MiB; search stop reason.
 
-The previous full-stock update was separately compared with an independent dense
-reference in simulation_test.cpp. For 100 stocks and 100 events, lazy advancement
-performs 199 updates versus 10,100 dense visits and reproduces inventory, waste,
-and unmet consumption within 1e-8.
+- [full-content-runs.csv](full-content-runs.csv): one launcher-setting run per
+  size on the full-content datasets (`-Content full`: seven resources, three
+  ship classes, facilities and all event kinds), with the time split into
+  scheduling, repair and event response.
 
-Remaining evaluation includes independent seeds, broader graph topologies,
-controlled repeated Medium runs, Large/Extreme execution, peak memory,
-uncertainty, event-triggered repair comparisons and final scoring weights.
-
-## Targeted resource-event response
-
-A separate two-planet scenario is provided in examples/reactive-supply.
-It starts with no missions and balanced food production/consumption.
-Production stops at hour 12; the same rate is repeated at hour 13.
-Both variants run to hour 60.
-
-| Variant | Supplemental missions | Completed | Delivered | Unmet consumption | Fuel |
-|---|---:|---:|---:|---:|---:|
-| Fixed schedule | 0 | 0 | 0 | 24 | 0 |
-| Event response enabled | 1 | 1 | 24 | 0 | 5 |
-
-The second resource event observes the already committed delivery and creates
-no duplicate. Raw reports are reactive-baseline.csv and reactive-enabled.csv.
-This controlled scenario verifies mechanism and consistency. Broader quality
-comparisons with multiple donors, ships, seeds and failure events remain pending.
-
-Construction integration: examples/construction at a shared 48-hour horizon.
-construction-0.csv records zero budget and 10 unmet units; construction-20.csv
-records one completed farm, cost 20, and zero unmet units. This small deterministic
-fixture checks accounting and completion timing, not general performance.
-
-Transport metrics evidence: transport-reactive.csv runs the reactive-supply
-fixture to hour 60. One completed delivery traverses distance 10 in 2 flight
-hours, consumes 5 fuel units, and has zero operating cost and risk under the
-fixture inputs. This verifies report integration; fleet_test.cpp independently
-checks nonzero costs/risks and failed pickup accounting.
-
-## Bounded-search evaluation (22 November)
-
-These results supersede the earlier exploratory timings for the new methods.
-Windows; GCC 15.2.0, C++20, `-O2 -Wall -Wextra -Wpedantic`; CPU identifier
-`Intel64 Family 6 Model 142 Stepping 9, GenuineIntel`, 4 logical processors.
-Exact marketed CPU model and physical RAM were not queried successfully.
-PowerShell 7.6.9 / .NET 10.0.14. Processes ran sequentially after compilation;
-background OS activity was not controlled. Each method/size has three runs,
-including the first run, and tables use the median. Quality is deterministic for
-the fixed inputs and seed. These timings are observations, not complexity bounds.
-
-All methods receive 2,000,000 priority-queue/BFS pops and 10,000 ship-candidate
-checks, horizon 240 hours. Each size uses the prescribed V/E/M dimensions and the
-existing synthetic directed-ring-plus-offset topology. Source CSV checksums are
-in input-checksums.csv. Seed 42 reproduces the Small input under the stated runtime.
-Nearby limits candidates to eight ships using reverse BFS; baseline scans all.
-The node budget includes proximity-search work. Limits constrain initial planning,
-not CSV loading or execution. Stopping leaves partial schedules; zero completed
-missions means budget starvation, not infeasibility of the whole dataset.
-
-| Size | Method | Completed / missions | Median ms | Median peak MiB | Operational score |
-|---|---|---:|---:|---:|---:|
-| Small | All ships | 36 / 50 | 17.99 | 4.78 | 2.276 |
-| Small | Nearby 8 | 36 / 50 | 14.18 | 4.77 | 2.090 |
-| Small | Hybrid, 12 evaluations | 37 / 50 | 240.83 | 4.92 | 8.153 |
-| Medium | All ships | 19 / 500 | 835.98 | 7.21 | -42.691 |
-| Medium | Nearby 8 | 449 / 500 | 223.44 | 7.69 | 41.123 |
-| Large | All ships | 0 / 5,000 | 1143.02 | 29.48 | -40.759 |
-| Large | Nearby 8 | 1,142 / 5,000 | 710.33 | 30.85 | -20.322 |
-| Extreme | All ships | 0 / 50,000 | 3222.32 | 247.11 | -42.237 |
-| Extreme | Nearby 8 | 1,112 / 50,000 | 2739.51 | 254.29 | -41.990 |
-
-![Bounded search comparison](bounded-comparison.png)
-
-Nearby scheduling improves budget utilization strongly on this topology, but its
-Small score is slightly worse despite equal completions. The hybrid improves
-Small score at substantially higher runtime. Extreme nearby still completes only
-2.224% of input missions; this is NOT a solved full Extreme workload. The reverse
-index costs extra memory. Operational scores should be compared within the same
-dataset/horizon; their resource normalization is not a universal cross-size scale.
-No broad superiority claim follows from a single synthetic topology/seed.
-
-Uncertainty: 100 paired seeded scenarios on Small, 0..30% uniform route delays,
-independent route and ship outages using input reliabilities, common horizon 240.
-The initial plan is fixed before sampling. Greedy mean/worst score was
--23.197 / -47.980; hybrid mean/worst was -17.242 / -42.171. See
-uncertainty-*-summary.csv and the per-sample CSVs. These are experimental assumed
-distributions, not calibrated confidence or guarantees about real failures.
-
-Reproduction, from repository root (generate the four dataset directories first):
+Reproduce one row (datasets come from `tools/New-Dataset.ps1`, seed 42, ring;
+add `-Content full` and `--forecast-days 5 --construction-budget 2000` for the
+full-content rows):
 
 ```powershell
-./tools/Run-Evaluation.ps1 -Executable ./build/chronos_nexus.exe -DatasetRoot ./work -OutputDirectory ./work/evaluation -Runs 3
+./build/chronos_nexus.exe --dataset ./work/datasets/Extreme --until-hours 240 --planner auto --max-search-nodes 16000000 --max-candidates 800000 --planner-ms 20000 --search-ms 5000 --search-evaluations 12 --react-to-events --summary --report ./work/extreme.csv
 ```
 
-The expected directories are work/dataset-small, work/dataset-medium,
-work/dataset-large and work/dataset-extreme; create each with New-Dataset.ps1 and
-its matching -Size and -OutputDirectory. Copy each resulting runs.csv to
-`docs/experiments/<size>-<method>.csv` to regenerate the figure with
-`python tools/Plot-Evaluation.py docs/experiments` (requires matplotlib).
-Future evaluation must add different graph families, seeds, adversarial cases,
-unseen-input validation and sensitivity to the explicit score weights.
+## Final evaluation of the BFS scheduler (26 November 2026)
+
+- [final-summary.md](final-summary.md): results, tables and figures for 65
+  process runs and 168 convergence points.
+- [final-methodology.md](final-methodology.md): the protocol.
+- [final-validation.md](final-validation.md): the verification record.
+- Raw data: `final-runs.csv`, `final-scale-summary.csv`,
+  `final-diversity-summary.csv`, `final-convergence.csv`,
+  `final-uncertainty-greedy.csv`, `final-uncertainty-hybrid.csv`,
+  `final-budget.csv`, `final-civilization.csv` and `final-table.md`.
+- Provenance: `final-environment.json`, `final-input-checksums.csv`,
+  `final-source-checksums.csv` and `input-checksums.csv`.
+- Figures: `final-scaling.png`, `final-topologies.png`, `final-convergence.png`.
+
+Regenerate them with `tools/Run-FinalEvaluation.ps1`, then
+`python tools/Plot-FinalEvaluation.py docs/experiments` (requires matplotlib).
+These numbers describe the BFS scheduler; the current default is compared
+against it above.
+
+## Other experiments
+
+- [selective-summary.md](selective-summary.md) with `selective-comparison.csv`:
+  the stock-aware selective planner.
+- [launcher-validation.md](launcher-validation.md) with `launcher-validation.csv`:
+  the terminal launcher and the full Kaggle network.
+- `kaggle-openflights.csv`: one run on the 100-airport OpenFlights scenario
+  (see [its dataset README](../../datasets/kaggle-openflights/README.md)).
+
+## Dynamic-event mechanism checks
+
+These small deterministic fixtures verify mechanisms, not general performance.
+
+- `reactive-baseline.csv` and `reactive-enabled.csv` come from
+  `examples/reactive-supply`. Production stops at hour 12. With a fixed
+  schedule, 24 units go unmet. With event response enabled, one supplemental
+  delivery covers the shortage. A repeated event at hour 13 sees the committed
+  delivery and creates no duplicate.
+- `construction-0.csv` and `construction-20.csv` come from
+  `examples/construction` at a 48-hour horizon. With zero budget, 10 units go
+  unmet. A budget of 20 builds one farm and leaves zero unmet.
+- `transport-reactive.csv`: the reactive fixture to hour 60. One delivery
+  covers distance 10 in 2 flight hours and uses 5 fuel units, which checks the
+  transport metrics in the report.

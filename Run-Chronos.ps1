@@ -3,11 +3,14 @@ param(
     [string]$Scenario='Extreme',
     [ValidateSet('auto','greedy','hybrid','selective')][string]$Planner='auto',
     [ValidateSet('quick','extended')][string]$Budget='extended',
+    # Synthetic scenarios only. full: seven resources, fast/heavy/medical ships,
+    # wormholes, facilities and all event kinds; basic: Food only, one ship class.
+    [ValidateSet('full','basic')][string]$Content='full',
     [string]$Compiler='g++',
     [switch]$Rebuild
 )
 $ErrorActionPreference='Stop'
-if($PSVersionTable.PSVersion.Major -lt 7){throw 'Use PowerShell 7 (pwsh) to run this script.'}
+# Works in Windows PowerShell 5.1 and PowerShell 7.
 $root=$PSScriptRoot
 $build=Join-Path $root 'build'
 $program=Join-Path $build 'chronos_nexus.exe'
@@ -35,22 +38,24 @@ switch($Scenario){
     'KaggleFull' {$dataset=Join-Path $root 'datasets/kaggle-openflights-full'}
     'Civilization' {$dataset=Join-Path $root 'examples/civilization'}
     default {
-        $dataset=Join-Path $root "work/datasets/$Scenario"
+        $folder=$Scenario
+        if($Content -eq 'full'){$folder="$Scenario-full"}
+        $dataset=Join-Path $root "work/datasets/$folder"
         $marker=Join-Path $dataset 'generation.json'
         $generatorHash=((@('DatasetGenerator.cs','New-Dataset.ps1') | ForEach-Object {
             (Get-FileHash -LiteralPath (Join-Path $root "tools/$_") -Algorithm SHA256).Hash
         }) -join ':')
         $ready=$false
         if(Test-Path -LiteralPath $marker){
-            try{$stamp=Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json;$ready=$stamp.hash -eq $generatorHash -and $stamp.seed -eq 42 -and $stamp.size -eq $Scenario}catch{}
+            try{$stamp=Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json;$ready=$stamp.hash -eq $generatorHash -and $stamp.seed -eq 42 -and $stamp.size -eq $Scenario -and $stamp.content -eq $Content}catch{}
         }
         foreach($name in @('planets','routes','missions','spacecraft')){
             if(!(Test-Path -LiteralPath (Join-Path $dataset "$name.csv"))){$ready=$false}
         }
         if(!$ready){
-            Write-Host "Po krijohet dataset-i $Scenario brenda projektit..."
-            & (Join-Path $root 'tools/New-Dataset.ps1') -Size $Scenario -Seed 42 -OutputDirectory $dataset
-            @{size=$Scenario;seed=42;hash=$generatorHash} | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
+            Write-Host "Po krijohet dataset-i $Scenario ($Content) brenda projektit..."
+            & (Join-Path $root 'tools/New-Dataset.ps1') -Size $Scenario -Seed 42 -Content $Content -OutputDirectory $dataset
+            @{size=$Scenario;seed=42;content=$Content;hash=$generatorHash} | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
         }
     }
 }
@@ -59,18 +64,25 @@ $result=Join-Path $root ("work/results/$Scenario-"+[Guid]::NewGuid().ToString('N
 New-Item -ItemType Directory -Force $result | Out-Null
 $horizon=240
 if($Scenario -eq 'Civilization'){$horizon=48}
-$nodes=8000000;$candidates=400000
+$nodes=16000000;$candidates=800000
 if($Budget -eq 'quick'){$nodes=2000000;$candidates=10000}
 $arguments=@('--dataset',$dataset,'--until-hours',"$horizon",'--planner',$Planner,
     '--max-search-nodes',"$nodes",'--max-candidates',"$candidates",'--planner-ms','20000',
     '--search-ms','5000','--search-evaluations','12','--react-to-events','--summary',
     '--report',(Join-Path $result 'report.csv'),'--plan-output',(Join-Path $result 'plan'))
 if($Scenario -eq 'Civilization'){$arguments+=@('--forecast-days','2','--construction-budget','20')}
+elseif($Content -eq 'full' -and $Scenario -in @('Small','Medium','Large','Extreme')){
+    $arguments+=@('--forecast-days','5','--construction-budget','2000')
+}
 if($Planner -eq 'selective'){$arguments+=@('--candidate-ships','8')}
 Write-Host "Po ekzekutohet $Scenario me $Planner. Prit rezultatet..."
 $watch=[Diagnostics.Stopwatch]::StartNew()
-$console=& $program @arguments 2>&1
+# Windows PowerShell 5.1 turns native stderr into errors under 'Stop';
+# rely on the exit code instead.
+$ErrorActionPreference='Continue'
+$console=& $program @arguments 2>&1 | ForEach-Object { "$_" }
 $exitCode=$LASTEXITCODE
+$ErrorActionPreference='Stop'
 $watch.Stop()
 $console | Set-Content -LiteralPath (Join-Path $result 'console.txt') -Encoding utf8
 if($exitCode -ne 0){$console | Write-Output;throw "Programi nuk perfundoi. Shih $result/console.txt"}
@@ -79,6 +91,7 @@ Write-Host "`nREZULTATET - $Scenario"
 [pscustomobject][ordered]@{
     Planete=$r.planets;Rruge=$r.routes;Anije=$r.ships
     'Misione fillestare'=$r.input_missions
+    'Ngjarje dinamike'=$r.events
     'Misione nga parashikimi'=$r.generated_missions;'Misione nga ngjarjet'=$r.event_missions
     'Misione te kryera'=$r.completed;'Misione te deshtuara'=$r.failed;'Pa caktim'=$r.unscheduled
     'Cilesia Q'=[Math]::Round([double]$r.civilization_quality,3)

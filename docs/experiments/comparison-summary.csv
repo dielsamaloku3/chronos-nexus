@@ -1,9 +1,0 @@
-dataset,method,completed,missions,median_ms,median_peak_mib,median_score,stop_reason
-small,greedy,36,50,17.99,4.78,2.276,complete
-medium,greedy,19,500,835.98,7.21,-42.691,nodes
-large,greedy,0,5000,1143.02,29.48,-40.759,nodes
-extreme,greedy,0,50000,3222.32,247.11,-42.237,nodes
-small,nearby,36,50,14.18,4.77,2.090,complete
-medium,nearby,449,500,223.44,7.69,41.123,complete
-large,nearby,1142,5000,710.33,30.85,-20.322,candidates
-extreme,nearby,1112,50000,2739.51,254.29,-41.990,candidates

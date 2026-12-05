@@ -1,21 +1,22 @@
 # Course alignment
 
-Chronos Nexus connects course techniques to concrete planning subproblems. The [README](README.md) gives the mathematical model, pseudocode, correctness arguments, complexity and measured results; the [requirement audit](REQUIREMENTS_CHECKLIST.md) maps all eighteen project requirements to evidence.
+Chronos Nexus connects course techniques to concrete planning subproblems. The [README](README.md) gives the mathematical model, pseudocode, correctness arguments, complexity and measured results for each of the eighteen project requirements.
 
 | Course topic | Implemented use | Evidence |
 |---|---|---|
 | Graph representations and traversals | Directed adjacency lists, BFS reachability/nearby-ship search, iterative DFS | Teaching demo, graph search counters and topology experiments |
-| Weighted shortest paths | Dijkstra with mission-dependent distance, fuel, time, risk and reliability costs | Fleet constraints, route repair and weighted path tests |
+| Weighted shortest paths and heuristic search | Dijkstra with mission-dependent costs; reverse Dijkstra trees; A* with Euclidean and landmark (ALT) bounds | Randomized equal-cost tests against Dijkstra; route-search benchmark (settled locations) |
+| Multi-objective optimization | Pareto label-setting search for the cheapest route within a robust deadline and a reliability floor | Brute-force oracle over all simple paths; feasible routes found where the scalar path fails |
 | Minimum spanning trees | Kruskal's undirected infrastructure backbone in the teaching demo | Disjoint-set cycle avoidance; directed travel remains separate |
 | Sorting | Insertion sort for small mission queues and merge sort for larger queues | Deadline/priority ordering used by the scheduler |
 | Dynamic programming | Exact 0/1 knapsack for additive facility selection | Exhaustive small-instance oracle tests and timed construction |
 | Approximation | Density packing compared with the best affordable single facility | Nonnegative additive knapsack 1/2 guarantee and regression tests |
-| Greedy and heuristic design | Feasible mission scheduling, reverse-BFS candidate restriction, shortage-urgency repair | Equal-budget all-ships/nearby comparisons at all four sizes |
-| Local search and hybrid methods | Greedy seed, priority seed, randomized swaps, constraint checks and incumbent retention | Twelve paired topology/seed comparisons and convergence traces |
-| Network flow | Independent minimum-cost-flow resource allocator with residual reverse arcs | Flow conservation and rerouting oracle cases; not a joint fleet/time optimum |
+| Greedy and heuristic design | Feasible mission scheduling, weighted reverse-Dijkstra candidate search with a stock ledger (the students' modified algorithm), shortage-urgency repair | Old/new comparisons at all four sizes; zero stock failures |
+| Local search, simulated annealing and hybrid methods | Greedy seed, priority seed, annealing over swap/relocate moves, constraint repair by the scheduler, incumbent retention | Annealing vs hill climbing on four datasets, five seeds, two budgets |
+| Network flow | Minimum-cost flow (successive shortest paths) plans proactive supply for forecast shortages; separate route-level allocator | Oracle cases; flow vs greedy coverage of predicted shortages |
 | Dynamic algorithms | Reverse dependency indexes, ship-chain invalidation and generation-based cancellation | Route/world-event tests and preserved unaffected commitments |
-| Complexity and experimental analysis | Best/worst bounds, no unsupported distributional average claims, time/memory/search measurements | 65-run evaluation and 19 passing test groups |
+| Complexity and experimental analysis | Best/worst bounds, average case where meaningful, time/memory/search measurements | 65-run historical evaluation, current algorithm comparisons, 18 C++ suites and 4 integration scripts |
 
-The at-least-three-techniques requirement is met by meaningful routing, scheduling and development components; traversal demonstrations are supplementary. The modified nearby-ship heuristic is documented with its motivation, counterexamples and measured quality/computation tradeoffs. It is not claimed to be universally novel or globally optimal.
+The at-least-three-techniques requirement is met by meaningful components: heuristic search and Pareto optimization for routing, greedy construction with simulated annealing for scheduling, min-cost flow for supply, and dynamic programming with approximation for development. Traversal demonstrations are supplementary. The modified nearby-ship search is documented with its motivation, counterexamples and measured quality/computation tradeoffs. It is not claimed to be universally novel or globally optimal.
 
 String matching, numerical methods and parallel computing are not inserted merely to reproduce every course topic: the supplied project specification does not require them. The system's assumptions and limitations are part of the analysis and should be explained during presentation.

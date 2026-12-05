@@ -41,10 +41,10 @@ inline HybridResult planSelective(const Galaxy& galaxy,const std::vector<Spacecr
         auto& stock=available[m.origin][m.cargoType];
         if(m.cargoAmount<=stock && m.deadline>=0) {stock-=m.cargoAmount;admitted.push_back(m);}
     }
-    evaluate(scheduleMissionsGreedy(galaxy,fleet,admitted,0,{}, {},true,cache,budget,nearby));
+    evaluate(scheduleMissionsGreedy(galaxy,fleet,admitted,0,{}, {},true,cache,budget,nearby,options.stockAware,options.weightedNearby));
     if(!budget || budget->check()) {
         for(auto& m:order) m.deadline=std::min(m.deadline,horizon);
-        evaluate(scheduleMissionsGreedy(galaxy,fleet,order,0,{}, {},true,cache,budget,nearby));
+        evaluate(scheduleMissionsGreedy(galaxy,fleet,order,0,{}, {},true,cache,budget,nearby,options.stockAware,options.weightedNearby));
     }
     return result;
 }

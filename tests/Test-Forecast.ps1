@@ -1,5 +1,8 @@
 param([Parameter(Mandatory=$true)][string]$Executable)
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns native stderr captured with 2>&1 into
+# terminating errors under 'Stop'; these checks rely on exit codes instead.
+if ($PSVersionTable.PSVersion.Major -lt 7) { $ErrorActionPreference = 'Continue' }
 $Executable = (Resolve-Path $Executable).Path
 $testDirectory = Join-Path ([IO.Path]::GetTempPath()) ("chronos-test-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $testDirectory | Out-Null

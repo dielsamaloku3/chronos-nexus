@@ -19,8 +19,10 @@ foreach ($name in @('galaxy','optimization')) {
 & $Compiler @common "$projectDirectory/src/main.cpp" @objects -o $program
 if ($LASTEXITCODE -ne 0) { throw 'Application build failed' }
 Write-Output 'Application compiled'
+& $Compiler @common "$projectDirectory/tools/route_benchmark.cpp" @objects -o (Join-Path $BuildDirectory 'route_benchmark.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Route benchmark build failed' }
 if (!$SkipTests) {
-    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective','forecast_budget')) {
+    foreach ($name in @('inventory','fleet','repair','resource_event','simulation','reactive','construction','hybrid','uncertainty','optimization','route_event','metadata','score','world_event','selective','forecast_budget','weighted_nearby','algorithms')) {
         $test = Join-Path $BuildDirectory "$name-test.exe"
         & $Compiler @common "$projectDirectory/tests/${name}_test.cpp" @objects -o $test
         if ($LASTEXITCODE -ne 0) { throw "$name build failed" }
@@ -31,7 +33,10 @@ if (!$SkipTests) {
     & "$projectDirectory/tests/Test-Dataset.ps1" -Executable $program
     & "$projectDirectory/tests/Test-KaggleImport.ps1" -Executable $program
     & "$projectDirectory/tests/Test-Civilization.ps1" -Executable $program
-    if ($env:OS -eq 'Windows_NT') {
+    # The supervisor test quotes arguments the PowerShell 7 way.
+    if ($env:OS -eq 'Windows_NT' -and $PSVersionTable.PSVersion.Major -lt 7) {
+        Write-Output 'Skipped BudgetTest.ps1: it needs PowerShell 7 (pwsh)'
+    } elseif ($env:OS -eq 'Windows_NT') {
         & "$projectDirectory/tests/BudgetTest.ps1" -Compiler $Compiler -BuildDirectory (Join-Path $BuildDirectory 'budget-tests')
     }
 }

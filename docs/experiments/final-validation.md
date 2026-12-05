@@ -20,6 +20,6 @@ An interrupted run sets `fallback_used=true` and supplies an empty action plan w
 
 ## Experimental artifacts
 
-The [final evaluation](final-summary.md) contains 65 process runs, 168 convergence points and three inspected PNG/SVG figures. Inputs, source snapshot and executable are identified by SHA-256. Source hashes describe raw bytes of the tested working tree; Git/platform newline conversion can change a raw source hash without changing its meaning. Synthetic input regeneration uses the documented .NET runtime and seeds.
+The [final evaluation](final-summary.md) contains 65 process runs, 168 convergence points and three inspected PNG figures. Inputs, source snapshot and executable are identified by SHA-256. Source hashes describe raw bytes of the tested working tree; Git/platform newline conversion can change a raw source hash without changing its meaning. Synthetic input regeneration uses the documented .NET runtime and seeds.
 
 The plots were rendered with Python 3.12 and matplotlib 3.11.2. Python is required only for plotting, not for running the C++ optimizer.

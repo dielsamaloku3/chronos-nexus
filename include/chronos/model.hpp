@@ -53,6 +53,9 @@ struct Route {
     bool available{true};
     std::uint64_t version{};
     bool wormhole{};
+    // Travel time may run up to travelHours * (1 + maxDelayFraction); 0 means
+    // deterministic. Read from the optional route-uncertainty.csv.
+    double maxDelayFraction{};
 };
 
 struct Spacecraft {
@@ -113,6 +116,7 @@ struct RoutePlan {
     double fuel{};
     double risk{};
     double reliability{1.0};
+    double delayHours{}; // Sum of travelHours * maxDelayFraction: worst extra delay.
     double weightedCost{std::numeric_limits<double>::infinity()};
     std::uint64_t nodesExplored{};
 };

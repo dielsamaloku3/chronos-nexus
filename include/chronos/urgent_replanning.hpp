@@ -14,7 +14,9 @@ inline RepairResult repairUrgentMissions(const Galaxy& galaxy,
     const std::vector<Spacecraft>& ships, std::vector<Mission> affected,
     TimePoint now, std::size_t maxMissions,
     const MissionRouteProfiles& profiles = {},
-    const std::vector<ScheduledMission>& retained = {}) {
+    const std::vector<ScheduledMission>& retained = {},
+    std::size_t candidateShips = 0,
+    std::unordered_map<Id, double>* reservedCapacity = nullptr) {
     if (!std::isfinite(now)) throw std::invalid_argument("Invalid repair time");
     struct Candidate { Mission mission; double urgency; };
     std::vector<Candidate> candidates;
@@ -49,7 +51,12 @@ inline RepairResult repairUrgentMissions(const Galaxy& galaxy,
             result.consideredMissionIds.push_back(candidate.mission.id);
         } else result.deferredMissionIds.push_back(candidate.mission.id);
     }
-    result.schedule = scheduleMissionsGreedy(galaxy, ships, selected, now, profiles, retained, true);
+    // candidateShips > 0: weighted reverse-Dijkstra nearby search (bounded per mission).
+    result.schedule = candidateShips
+        ? scheduleMissionsGreedy(galaxy, ships, selected, now, profiles, retained, true, true,
+                                 nullptr, candidateShips, false, true, reservedCapacity)
+        : scheduleMissionsGreedy(galaxy, ships, selected, now, profiles, retained, true, true,
+                                 nullptr, 0, false, false, reservedCapacity);
     return result;
 }
 } // namespace chronos

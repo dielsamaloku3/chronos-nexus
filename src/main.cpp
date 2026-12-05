@@ -76,6 +76,8 @@ int main(int argc, char** argv) {
           << "  --max-search-nodes N --max-candidates N --planner-ms MS --memory-mb MB\n"
           << "  --uncertainty-samples N --max-delay-fraction F --uncertainty-report FILE\n"
           << "  --plan-output DIRECTORY --report FILE --summary\n"
+          << "  --route-search astar|dijkstra --robustness L (0..1) --pareto-labels N\n"
+          << "  --forecast-allocation flow|greedy --metaheuristic annealing|hill-climbing\n"
           << "Search time/memory limits are cooperative; use tools/Run-Budgeted.ps1\n"
           << "for Windows process-tree time and committed-memory enforcement.\n"
           << "Without arguments: run the built-in teaching demonstration.\n";
@@ -93,13 +95,16 @@ int main(int argc, char** argv) {
             double maxDelay=0.5;
             std::string uncertaintyReport;
             std::string planner = "greedy";
-            chronos::HybridOptions hybridOptions; hybridOptions.civilizationObjective=true;
+            chronos::HybridOptions hybridOptions; hybridOptions.civilizationObjective=true; hybridOptions.stockAware=true; hybridOptions.weightedNearby=true;
             chronos::SearchBudget planningBudget;
             std::optional<double> plannerMilliseconds;
             bool hasPlanningBudget=false;
             bool summaryOnly = false;
             bool reactToEvents = false;
             bool cacheDeliveryRoutes = true;
+            chronos::PlanningOptions planningOptions;
+            std::string routeSearch = "auto";
+            std::string forecastAllocation = "flow";
             std::unordered_set<std::string> seen;
             for (int index = 1; index < argc; ++index) {
                 const std::string option = argv[index];
@@ -113,12 +118,16 @@ int main(int argc, char** argv) {
                     cacheDeliveryRoutes = false;
                     continue;
                 }
+                if (option == "--no-stock-check") {
+                    hybridOptions.stockAware = false;
+                    continue;
+                }
                 if (option == "--summary") {
                     summaryOnly = true;
                     continue;
                 }
                 if (option != "--dataset" && option != "--forecast-days" &&
-                    option != "--until-hours" && option != "--report" && option != "--construction-budget" && option != "--planner" && option != "--search-evaluations" && option != "--search-ms" && option != "--seed" && option != "--max-search-nodes" && option != "--max-candidates" && option != "--planner-ms" && option != "--memory-mb" && option != "--uncertainty-samples" && option != "--max-delay-fraction" && option != "--uncertainty-report" && option != "--candidate-ships" && option != "--objective" && option != "--plan-output")
+                    option != "--until-hours" && option != "--report" && option != "--construction-budget" && option != "--planner" && option != "--search-evaluations" && option != "--search-ms" && option != "--seed" && option != "--max-search-nodes" && option != "--max-candidates" && option != "--planner-ms" && option != "--memory-mb" && option != "--uncertainty-samples" && option != "--max-delay-fraction" && option != "--uncertainty-report" && option != "--candidate-ships" && option != "--objective" && option != "--plan-output" && option != "--nearby-search" && option != "--route-search" && option != "--robustness" && option != "--pareto-labels" && option != "--forecast-allocation" && option != "--metaheuristic" && option != "--initial-temperature")
                     throw std::invalid_argument("Unknown option: " + option);
                 if (++index == argc) throw std::invalid_argument("Missing value for " + option);
                 if (option == "--dataset") datasetDirectory = argv[index];
@@ -127,6 +136,38 @@ int main(int argc, char** argv) {
                     const std::string value=argv[index];
                     if(value!="civilization" && value!="operational") throw std::invalid_argument("Objective must be civilization or operational");
                     hybridOptions.civilizationObjective=value=="civilization";
+                }
+                else if (option == "--nearby-search") {
+                    const std::string value=argv[index];
+                    if(value!="dijkstra" && value!="bfs") throw std::invalid_argument("Nearby search must be dijkstra or bfs");
+                    hybridOptions.weightedNearby=value=="dijkstra";
+                }
+                else if (option == "--route-search") {
+                    routeSearch=argv[index];
+                    if(routeSearch!="auto" && routeSearch!="landmarks" && routeSearch!="astar" && routeSearch!="dijkstra")
+                        throw std::invalid_argument("Route search must be auto, landmarks, astar or dijkstra");
+                }
+                else if (option == "--robustness") {
+                    planningOptions.robustness=chronos::csv::number(argv[index]);
+                    if(planningOptions.robustness>1) throw std::invalid_argument("Robustness must be in [0,1]");
+                }
+                else if (option == "--pareto-labels") {
+                    planningOptions.paretoLabels=chronos::csv::integer(argv[index]);
+                    if(planningOptions.paretoLabels==0 || planningOptions.paretoLabels>1000) throw std::invalid_argument("Pareto labels must be in [1,1000]");
+                }
+                else if (option == "--forecast-allocation") {
+                    forecastAllocation=argv[index];
+                    if(forecastAllocation!="flow" && forecastAllocation!="greedy") throw std::invalid_argument("Forecast allocation must be flow or greedy");
+                }
+                else if (option == "--initial-temperature") {
+                    hybridOptions.initialTemperature=chronos::csv::number(argv[index]);
+                    if(!(hybridOptions.initialTemperature>0) || hybridOptions.initialTemperature>1000) throw std::invalid_argument("Initial temperature must be in (0,1000]");
+                    hybridOptions.finalTemperature=hybridOptions.initialTemperature/100;
+                }
+                else if (option == "--metaheuristic") {
+                    const std::string value=argv[index];
+                    if(value!="annealing" && value!="hill-climbing") throw std::invalid_argument("Metaheuristic must be annealing or hill-climbing");
+                    hybridOptions.annealing=value=="annealing";
                 }
                 else if (option == "--candidate-ships") {
                     candidateShips=chronos::csv::integer(argv[index]);
@@ -182,6 +223,13 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("Hybrid/auto planning requires --until-hours");
             const auto start = std::chrono::steady_clock::now();
             auto data = chronos::loadDataset(datasetDirectory);
+            // Meta-layer rule for route search: landmark tables cost 2 full
+            // Dijkstras per landmark and weight vector, so auto builds them only
+            // up to 20,000 locations, where they pay for themselves.
+            if(routeSearch=="auto") routeSearch=data.galaxy.planetCount()<=20000 ? "landmarks" : "dijkstra";
+            planningOptions.routeSearch=routeSearch=="landmarks" ? chronos::RouteSearch::Landmarks :
+                routeSearch=="astar" ? chronos::RouteSearch::AStar : chronos::RouteSearch::Dijkstra;
+            data.galaxy.setPlanningOptions(planningOptions);
             const auto loaded = std::chrono::steady_clock::now();
             std::vector<chronos::FacilityOption> eligibleFacilities;
             std::vector<chronos::FacilityOption> selectedFacilities;
@@ -203,6 +251,7 @@ int main(int argc, char** argv) {
             std::size_t predictedShortages = 0;
             std::vector<chronos::ResourceForecast> initialForecasts;
             chronos::SearchBudget forecastBudget;
+            chronos::ForecastFlowStats forecastStats;
             const bool boundedForecast=data.galaxy.planetCount()>1000;
             if (forecastDays) {
                 const double horizon = *forecastDays;
@@ -217,16 +266,34 @@ int main(int argc, char** argv) {
                     forecastBudget.maxNodes=200000;forecastBudget.maxCandidates=10000;
                     forecastBudget.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
                 }
-                chronos::appendShortageMissions(
-                    data.galaxy, initialForecasts, data.ships, 0.0, data.missions,reservedIds,
-                    boundedForecast ? &forecastBudget : nullptr,boundedForecast ? 16 : 0);
+                if(forecastAllocation=="flow") {
+                    forecastStats=chronos::appendShortageMissionsFlow(data.galaxy, initialForecasts, data.ships,
+                        0.0, horizon, data.missions, reservedIds, boundedForecast ? &forecastBudget : nullptr, 16);
+                } else {
+                    const auto before=data.missions.size();
+                    chronos::appendShortageMissions(
+                        data.galaxy, initialForecasts, data.ships, 0.0, data.missions,reservedIds,
+                        boundedForecast ? &forecastBudget : nullptr,boundedForecast ? 16 : 0);
+                    for(const auto& forecast:initialForecasts) if(forecast.projectedStock<0 && std::isfinite(forecast.daysUntilShortage)) {
+                        const auto& stock=data.galaxy.findPlanet(forecast.planet)->resources.at(forecast.resource);
+                        forecastStats.requested+=std::min(-forecast.projectedStock,stock.capacity);
+                    }
+                    for(auto i=before;i<data.missions.size();++i) {
+                        const auto& mission=data.missions[i];
+                        forecastStats.planned+=mission.cargoAmount;
+                        forecastStats.weightedCovered+=mission.priority*mission.cargoAmount;
+                        ++forecastStats.missions;
+                    }
+                }
             }
             const auto predicted = std::chrono::steady_clock::now();
             // Auto is a documented rule-based selector, not a learned optimizer.
             if (planner == "auto") {
+                // Hybrid (annealing) when one full schedule+execution evaluation is
+                // cheap enough to repeat; otherwise one bounded greedy pass.
                 const bool small=data.missions.size()<=200 && data.galaxy.routeCount()<=20000;
                 if(!small && !seen.contains("--candidate-ships"))
-                    candidateShips=data.missions.size()>=10000 ? 1 : 8; // Spread bounded search across large queues.
+                    candidateShips=data.missions.size()>=10000 ? 2 : 4; // Weighted reverse search finds usable ships directly; small K suffices.
                 planner=small && hybridOptions.milliseconds>0 ? "hybrid" : "greedy";
             }
             if(plannerMilliseconds) planningBudget.deadline=std::chrono::steady_clock::now()+
@@ -246,7 +313,7 @@ int main(int argc, char** argv) {
                 if (untilHours) for (auto& mission : boundedMissions)
                     mission.deadline = std::min(mission.deadline,*untilHours);
                 schedule = chronos::scheduleMissionsGreedy(data.galaxy,data.ships,boundedMissions,
-                    0.0,{}, {},false,cacheDeliveryRoutes,budget,candidateShips);
+                    0.0,{}, {},false,cacheDeliveryRoutes,budget,candidateShips,hybridOptions.stockAware,hybridOptions.weightedNearby);
             }
             const auto scheduled = std::chrono::steady_clock::now();
             const auto deliveries = chronos::executeDeliveries(data.galaxy, data.missions, schedule, &data.ships, data.events, untilHours,
@@ -361,7 +428,7 @@ int main(int argc, char** argv) {
             if (!reportPath.empty()) {
                 std::ofstream report(reportPath);
                 if (!report) throw std::runtime_error("Cannot open report: " + reportPath);
-                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective,forecast_search_nodes,forecast_candidates,forecast_stop\n";
+                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective,forecast_search_nodes,forecast_candidates,forecast_stop,route_search,robustness,pareto_searches,pareto_repairs,forecast_allocation,forecast_requested,forecast_planned,forecast_weighted,worse_accepted,pareto_abandoned\n";
                 report << std::setprecision(17)
                        << data.galaxy.planetCount() << ',' << data.galaxy.routeCount() << ','
                        << data.ships.size() << ',' << suppliedMissions << ','
@@ -399,7 +466,12 @@ int main(int argc, char** argv) {
                        << totalCandidates << ',' << (search.evaluations ? search.evaluations : 1) << ','
                        << (hybridOptions.civilizationObjective ? "civilization" : "operational") << ','
                        << forecastBudget.nodes << ',' << forecastBudget.candidates << ','
-                       << (!forecastDays ? "disabled" : forecastBudget.stopReason.empty() ? "complete" : forecastBudget.stopReason) << '\n';
+                       << (!forecastDays ? "disabled" : forecastBudget.stopReason.empty() ? "complete" : forecastBudget.stopReason) << ','
+                       << routeSearch << ',' << planningOptions.robustness << ','
+                       << schedule.paretoSearches << ',' << schedule.paretoRepairs << ','
+                       << (forecastDays ? forecastAllocation : std::string("disabled")) << ','
+                       << forecastStats.requested << ',' << forecastStats.planned << ',' << forecastStats.weightedCovered << ','
+                       << search.worseAccepted << ',' << schedule.paretoAbandoned << '\n';
                 report.flush();
                 if (!report) throw std::runtime_error("Failed writing report: " + reportPath);
             }

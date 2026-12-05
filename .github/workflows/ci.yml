@@ -1,0 +1,29 @@
+name: build-and-test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    # Portable C++20 build with CMake and every C++ test suite.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build -j 4
+      - name: C++ tests
+        run: ctest --test-dir build --output-on-failure -E integration_
+      - name: Smoke run on the bundled Kaggle scenario
+        run: ./build/chronos_nexus --dataset datasets/kaggle-openflights --until-hours 240 --planner auto --forecast-days 5 --react-to-events --summary
+
+  windows:
+    # The documented Windows path: g++ build script, all tests, PowerShell 7.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        shell: pwsh
+        run: ./tools/Build-And-Test.ps1 -Compiler g++

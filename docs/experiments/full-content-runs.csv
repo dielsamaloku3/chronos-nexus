@@ -1,0 +1,5 @@
+size,content,planets,routes,ships,input_missions,generated_missions,event_missions,events,completed,failed,unscheduled,completed_facilities,Q,seconds,schedule_s,repair_s,response_s,peak_mib,stop
+Small,full,100,500,10,50,45,9,39,49,8,54,5,65.243,0.2,0.19,0.0,0.0,5.8,complete
+Medium,full,1000,10000,100,500,370,12,58,660,20,210,20,68.718,0.4,0.15,0.15,0.01,15.7,complete
+Large,full,10000,100000,1000,5000,46,120,579,4378,104,741,52,59.827,3.21,1.34,0.47,0.58,102.9,complete
+Extreme,full,100000,1500000,20000,100000,33,120,580,80341,61,19777,62,60.539,60.08,20.07,9.91,16.57,1260.7,time

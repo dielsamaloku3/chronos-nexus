@@ -31,8 +31,11 @@ inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
         throw std::invalid_argument("Invalid uncertainty parameters");
     UncertaintyResult result;
     result.commonHorizon=horizon;
+    double maxSpread=maxDelay;
+    for(auto planet:galaxy.planetIds()) for(auto id:galaxy.outgoingRoutes(planet))
+        maxSpread=std::max(maxSpread,galaxy.findRoute(id)->maxDelayFraction);
     for(const auto& assignment:plan.assignments)
-        result.commonHorizon=std::max(result.commonHorizon,assignment.arrival*(1+maxDelay));
+        result.commonHorizon=std::max(result.commonHorizon,assignment.arrival*(1+maxSpread));
     if(!std::isfinite(result.commonHorizon)) throw std::invalid_argument("Uncertainty horizon overflow");
     std::vector<Id> routes;
     for(auto planet:galaxy.planetIds()) for(auto route:galaxy.outgoingRoutes(planet)) routes.push_back(route);
@@ -47,7 +50,10 @@ inline UncertaintyResult stressTestPlan(const Galaxy& galaxy,
         for(auto id:routes) {
             auto route=*scenario.findRoute(id);
             route.available=route.available && uniform()<route.reliability;
-            route.travelHours*=1+uniform()*maxDelay;
+            // A route's own delay range, when the data give one, replaces the
+            // global maxDelay; scenario delays never exceed what the planner saw.
+            const double spread=route.maxDelayFraction>0 ? route.maxDelayFraction : maxDelay;
+            route.travelHours*=1+uniform()*spread;
             scenario.updateRoute(id,route);
         }
         auto fleet=orderedShips;

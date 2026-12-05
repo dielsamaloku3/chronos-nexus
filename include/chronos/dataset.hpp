@@ -278,6 +278,17 @@ inline Dataset loadDataset(const std::filesystem::path& directory) {
             if(!data.galaxy.updateRoute(id,route)) throw std::runtime_error("Invalid route detail");
         });
     }
+    // Optional travel-time uncertainty: a route may take up to
+    // travel_hours * (1 + max_delay_fraction).
+    if (std::filesystem::exists(directory / "route-uncertainty.csv")) {
+        std::unordered_set<Id> seen;
+        read(directory / "route-uncertainty.csv","id,max_delay_fraction",[&](const auto& row) {
+            const Id id=integer(row[0]); const auto* existing=data.galaxy.findRoute(id);
+            if(!seen.insert(id).second || !existing) throw std::runtime_error("Duplicate or unknown route uncertainty");
+            Route route=*existing; route.maxDelayFraction=number(row[1]);
+            if(!data.galaxy.updateRoute(id,route)) throw std::runtime_error("Invalid route uncertainty");
+        });
+    }
 
     // Validate references against their release times without revealing future objects
     // to the initial planning graph. Same-time colonies precede routes and other events.

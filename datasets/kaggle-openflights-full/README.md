@@ -50,5 +50,5 @@ airport count are rejected instead of inventing real observations. A changed
 source download may yield different counts; compare the SHA-256 first.
 
 This complements the 100-airport integration fixture. The separate Extreme
-benchmark uses **100,000 synthetic planets**, 1,000,000 routes, 10,000 ships and
-50,000 missions; it is not a 100,000-airport Kaggle dataset.
+benchmark uses **100,000 synthetic planets**, 1,500,000 routes, 20,000 ships and
+100,000 missions; it is not a 100,000-airport Kaggle dataset.

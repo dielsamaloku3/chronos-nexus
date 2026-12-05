@@ -1,6 +1,7 @@
 #pragma once
 #include "chronos/delivery_execution.hpp"
 #include "chronos/civilization_score.hpp"
+#include <cmath>
 #include <random>
 #include <set>
 
@@ -42,6 +43,14 @@ struct HybridOptions {
     double milliseconds{1000}; // Cooperative limit between evaluations.
     std::uint32_t seed{42};
     bool civilizationObjective{};
+    bool stockAware{}; // Reject assignments the conservative inventory ledger cannot support.
+    bool weightedNearby{}; // Nearby ships by reverse Dijkstra instead of hop-count BFS.
+    // Simulated annealing over mission orders: a worse neighbour is accepted
+    // with probability exp(delta / T), T cooling geometrically from
+    // initialTemperature to finalTemperature. false = strict hill climbing.
+    bool annealing{true};
+    double initialTemperature{0.05}; // Tuned on Small: typical score deltas are 0.01-1.
+    double finalTemperature{0.0005};
 };
 struct HybridResult {
     MissionSchedule schedule;
@@ -49,15 +58,18 @@ struct HybridResult {
     double bestScore{};
     std::size_t evaluations{};
     std::size_t duplicateOrdersSkipped{};
+    std::size_t worseAccepted{}; // Annealing moves to a worse current order.
     std::uint64_t nodes{};
     std::uint64_t candidates{};
     bool timeLimitReached{};
     std::vector<double> convergence;
 };
-// Greedy construction + deterministic priority seed + randomized swap search.
-// Every candidate is rebuilt through the feasibility-checking greedy scheduler
-// and evaluated by inventory/fleet execution. Future resource events are NOT
-// visible here. The incumbent is replaced only by a strict score improvement.
+// Greedy construction + deterministic priority seed + simulated annealing over
+// mission orders (swap and relocate moves). Every candidate is rebuilt through
+// the feasibility-checking greedy scheduler (constraint repair) and evaluated
+// by inventory/fleet execution. Future resource events are NOT visible here.
+// The annealing walk may move to worse orders to escape local optima, but the
+// returned incumbent is replaced only by a strict score improvement.
 inline HybridResult planHybrid(const Galaxy& galaxy,
     const std::vector<Spacecraft>& fleet, const std::vector<Mission>& missions,
     double horizon, const HybridOptions& options = {}, bool cache = true,
@@ -72,19 +84,42 @@ inline HybridResult planHybrid(const Galaxy& galaxy,
     // A mission after the horizon cannot contribute to this experiment.
     for (auto& mission : order) mission.deadline = std::min(mission.deadline,horizon);
     mergeSortMissionsByDeadline(order);
+    std::mt19937 random(options.seed);
+    auto uniform = [&] { return static_cast<double>(random()) / 4294967296.0; };
+    double currentScore = 0.0; // Score of the order the walk stands on (`order`).
+    auto temperature = [&] {
+        if (!options.annealing || options.evaluations <= 1) return 0.0;
+        const double progress = double(result.evaluations) / double(options.evaluations);
+        return options.initialTemperature *
+            std::pow(options.finalTemperature / options.initialTemperature, progress);
+    };
     auto evaluate = [&](const std::vector<Mission>& candidate) {
-        auto schedule = scheduleMissionsGreedy(galaxy,fleet,candidate,0,{}, {},true,cache,budget,candidateShips);
+        auto schedule = scheduleMissionsGreedy(galaxy,fleet,candidate,0,{}, {},true,cache,budget,candidateShips,options.stockAware,options.weightedNearby);
         const auto execution = executeDeliveries(galaxy,missions,schedule,&fleet,{},horizon,{},construction);
         auto quality = evaluatePlan(missions,execution);
         if(options.civilizationObjective) quality.score=scoreCivilization(galaxy,missions,execution).quality;
         result.nodes += schedule.routeNodesExplored;
         result.candidates += schedule.candidateAssignmentsChecked;
+        const double t = temperature();
         ++result.evaluations;
-        if (result.evaluations == 1) result.baselineScore = quality.score;
-        if (result.evaluations == 1 || quality.score > result.bestScore + 1e-10) {
+        if (result.evaluations == 1) {
+            result.baselineScore = quality.score;
             result.bestScore = quality.score;
+            currentScore = quality.score;
             result.schedule = std::move(schedule);
             order = candidate;
+        } else {
+            const double delta = quality.score - currentScore;
+            const bool improves = delta > 1e-10;
+            if (improves || (t > 0 && uniform() < std::exp(delta / t))) {
+                if (!improves) ++result.worseAccepted;
+                currentScore = quality.score;
+                order = candidate;
+            }
+            if (quality.score > result.bestScore + 1e-10) {
+                result.bestScore = quality.score;
+                result.schedule = std::move(schedule);
+            }
         }
         result.convergence.push_back(result.bestScore);
     };
@@ -95,7 +130,6 @@ inline HybridResult planHybrid(const Galaxy& galaxy,
         return ids;
     };
     std::set<std::vector<Id>> seen{key(order)};
-    std::mt19937 random(options.seed);
     // Bound attempts too: duplicate permutations must never create an infinite loop.
     const auto attempts = options.evaluations > 100000 ? 1000000 : options.evaluations*10;
     for (std::size_t attempt=0; attempt<attempts && result.evaluations<options.evaluations && order.size()>1; ++attempt) {
@@ -114,7 +148,12 @@ inline HybridResult planHybrid(const Galaxy& galaxy,
             const auto a = random()%candidate.size();
             auto b = random()%candidate.size();
             if (a == b) b = (b+1)%candidate.size();
-            std::swap(candidate[a],candidate[b]);
+            if (attempt % 2) std::swap(candidate[a],candidate[b]);
+            else { // Relocate: move one mission to another queue position.
+                const Mission moved = candidate[a];
+                candidate.erase(candidate.begin() + static_cast<std::ptrdiff_t>(a));
+                candidate.insert(candidate.begin() + static_cast<std::ptrdiff_t>(std::min(b, candidate.size())), moved);
+            }
         }
         if (!seen.insert(key(candidate)).second) { ++result.duplicateOrdersSkipped; continue; }
         evaluate(candidate);

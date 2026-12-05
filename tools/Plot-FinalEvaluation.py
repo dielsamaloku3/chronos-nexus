@@ -26,9 +26,6 @@ fields = ["civilization_quality", "completed", "total_ms", "peak_memory_bytes", 
 
 def save(figure, name):
     figure.savefig(root / f"{name}.png", dpi=170)
-    figure.savefig(root / f"{name}.svg")
-    path = root / f"{name}.svg"
-    path.write_text("\n".join(line.rstrip() for line in path.read_text(encoding="utf-8").splitlines()) + "\n", encoding="utf-8")
     plt.close(figure)
 
 
