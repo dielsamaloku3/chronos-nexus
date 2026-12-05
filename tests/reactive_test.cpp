@@ -1,7 +1,11 @@
 #include "chronos/delivery_execution.hpp"
 #include <iostream>
+#include <source_location>
 #include <stdexcept>
-void check(bool ok) { if(!ok) throw std::runtime_error("Reactive simulation regression"); }
+#include <string>
+void check(bool ok, std::source_location where = std::source_location::current()) {
+    if(!ok) throw std::runtime_error("Reactive simulation regression at line " + std::to_string(where.line()));
+}
 int main() {
     using namespace chronos;
     Galaxy galaxy;
