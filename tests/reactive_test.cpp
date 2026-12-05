@@ -1,4 +1,5 @@
 #include "chronos/delivery_execution.hpp"
+#include <cmath>
 #include <iostream>
 #include <source_location>
 #include <stdexcept>
@@ -6,6 +7,9 @@
 void check(bool ok, std::source_location where = std::source_location::current()) {
     if(!ok) throw std::runtime_error("Reactive simulation regression at line " + std::to_string(where.line()));
 }
+// Stock evolves in floating point (rates times hours), and libm rounding
+// differs between platforms: compare quantities with a tolerance.
+bool approxEqual(double a, double b) { return std::abs(a - b) <= 1e-9 * (1.0 + std::abs(b)); }
 int main() {
     using namespace chronos;
     Galaxy galaxy;
@@ -20,12 +24,12 @@ int main() {
     ResponseOptions options; options.enabled=true; options.horizonDays=2;
     auto baseline=executeDeliveries(galaxy,{}, {}, &ships,events,60);
     auto reactive=executeDeliveries(galaxy,{}, {}, &ships,events,60,options);
-    check(baseline.unmetConsumption==24);
+    check(approxEqual(baseline.unmetConsumption,24));
     check(reactive.responseMissions.size()==1 && reactive.completed==1);
-    check(reactive.unmetConsumption==0 && reactive.delivered==24);
-    check(reactive.responseAssignments.front().departure==12);
-    check(reactive.responseAssignments.front().arrival==14);
-    check(reactive.fuelConsumed==5);
+    check(approxEqual(reactive.unmetConsumption,0) && approxEqual(reactive.delivered,24));
+    check(approxEqual(reactive.responseAssignments.front().departure,12));
+    check(approxEqual(reactive.responseAssignments.front().arrival,14));
+    check(approxEqual(reactive.fuelConsumed,5));
     // Repeated changes must account for the already committed incoming delivery.
     events.push_back({13,ResourceEventType::SetProduction,2,ResourceType::Food,0});
     reactive=executeDeliveries(galaxy,{}, {}, &ships,events,60,options);
@@ -34,7 +38,7 @@ int main() {
     Mission mission{1,1,2,ResourceType::Food,24,30,1,1,0};
     auto schedule=scheduleMissionsGreedy(galaxy,ships,{mission},12);
     reactive=executeDeliveries(galaxy,{mission},schedule,&ships,events,60,options);
-    check(reactive.responseMissions.empty() && reactive.completed==1 && reactive.unmetConsumption==0);
+    check(reactive.responseMissions.empty() && reactive.completed==1 && approxEqual(reactive.unmetConsumption,0));
     // An already completed cargo movement consumes planning-window capacity.
     route.capacity=24; check(galaxy.updateRoute(1,route));
     mission.destination=2; mission.cargoAmount=24;
