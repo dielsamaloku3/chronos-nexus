@@ -442,10 +442,17 @@ private:
         auto& stock = result.stocks.at(planet).at(resource);
         auto& previous = advancedAt[planet][resource];
         if (time == previous) return;
-        const double projected = stock.stored +
+        double projected = stock.stored +
             (stock.productionPerDay - stock.consumptionPerDay) * ((time - previous) / 24.0);
         if (!std::isfinite(projected))
             throw std::invalid_argument("Inventory arithmetic overflow");
+        // A delivery timed for the exact moment a stock runs out can leave a
+        // rounding residue (about 1e-15) of either sign, and its sign differs
+        // between compilers and platforms. Residues that small are neither a
+        // shortage nor waste.
+        const double roundOff = 1e-9 * std::max(1.0, stock.capacity);
+        if (projected < 0 && projected > -roundOff) projected = 0;
+        if (projected > stock.capacity && projected < stock.capacity + roundOff) projected = stock.capacity;
         const double days=(time-previous)/24.0;
         const double demand=stock.consumptionPerDay*days;
         const double missing=std::max(0.0,-projected);
