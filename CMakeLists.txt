@@ -38,7 +38,7 @@ if(BUILD_TESTING)
     endforeach()
     find_program(CHRONOS_PWSH NAMES pwsh)
     if(CHRONOS_PWSH)
-        foreach(script Forecast Dataset KaggleImport Civilization)
+        foreach(script Forecast Dataset KaggleImport Civilization UnseenGalaxies)
             add_test(NAME integration_${script} COMMAND ${CHRONOS_PWSH} -NoProfile -File
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/Test-${script}.ps1 -Executable $<TARGET_FILE:chronos_nexus>)
         endforeach()

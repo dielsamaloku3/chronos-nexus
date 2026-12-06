@@ -9,7 +9,7 @@ jobs:
     # Portable C++20 build with CMake and every C++ test suite.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -23,7 +23,7 @@ jobs:
     # The documented Windows path: g++ build script, all tests, PowerShell 7.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build and test
         shell: pwsh
         run: ./tools/Build-And-Test.ps1 -Compiler g++
