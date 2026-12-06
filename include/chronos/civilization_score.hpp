@@ -6,6 +6,7 @@ struct CivilizationScore {
     // R of the competition formula: operational cost and risk index in
     // [0,100], the mean of the bounded transport-cost, fuel and risk terms.
     double operationalCost{};
+    double penalty{}; // Q = 30S + 25R + 10E + 10C + 10X + 15J - penalty.
 };
 // Competition score Score = alpha*Q - beta*T - gamma*M - delta*R from the
 // specification. T is the execution time in seconds, M the peak memory in MiB
@@ -59,6 +60,10 @@ inline CivilizationScore scoreCivilization(const Galaxy& initial,const std::vect
         return value==0 ? 0.0 : 1.0/(1.0+reference/value);
     };
     const double failedFraction=missions.empty()?0:static_cast<double>(result.failed)/missions.size();
+    out.penalty=2*bounded(result.transportationCost,scale)+2*bounded(result.fuelConsumed,scale)
+        +2*bounded(result.energyConsumed,scale)+5*bounded(result.waste,scale)
+        +2*bounded(result.accumulatedRisk,1)+5*failedFraction;
+    // Same expression as before the penalty was reported, so Q is bit-identical.
     out.quality=30*out.survival+25*out.security+10*out.economy+10*out.science+10*out.expansion+15*out.missions
         -2*bounded(result.transportationCost,scale)-2*bounded(result.fuelConsumed,scale)
         -2*bounded(result.energyConsumed,scale)-5*bounded(result.waste,scale)

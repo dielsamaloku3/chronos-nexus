@@ -307,3 +307,11 @@ memory in MiB and R `operational_cost_index` (0-100, the mean of the bounded
 transport-cost, fuel and risk terms). The default weights `1,0,0,0` give
 `competition_score = civilization_quality`. Weights must be four finite
 nonnegative numbers.
+
+`mission_success` (J, the completed share of mission utility) and
+`quality_penalty` (the sum of the cost, fuel, energy, waste, risk and failure
+penalty terms) complete the civilization components, so
+`civilization_quality = 30*survival_rate + 25*resource_security +
+10*economic_growth + 10*scientific_progress + 10*territorial_expansion +
+15*mission_success - quality_penalty`. The weight-sensitivity experiment
+re-weights these columns.

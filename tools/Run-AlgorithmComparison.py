@@ -68,6 +68,58 @@ def read(name):
         return list(csv.DictReader(stream))
 
 
+# Civilization quality: Q = sum(weight * component) - penalty (README).
+COMPONENTS = ["survival_rate", "resource_security", "economic_growth", "scientific_progress",
+              "territorial_expansion", "mission_success"]
+BASE_WEIGHTS = [30, 25, 10, 10, 10, 15]
+SHORT = ["S", "R", "E", "C", "X", "J"]
+
+
+def weight_scenarios():
+    """Default weights, each weight halved and raised by half (positive weights
+    rescaled to the same total of 100), and equal weights."""
+    yield "default", BASE_WEIGHTS
+    for i, name in enumerate(SHORT):
+        for factor, label in [(0.5, "x0.5"), (1.5, "x1.5")]:
+            w = list(BASE_WEIGHTS)
+            w[i] *= factor
+            total = sum(w)
+            yield f"{name} {label}", [100 * v / total for v in w]
+    yield "equal", [100 / 6] * 6
+
+
+def kendall(a, b):
+    """Kendall rank agreement of two score lists (1 = same order, -1 = reversed)."""
+    pairs = [(i, j) for i in range(len(a)) for j in range(i + 1, len(a))]
+    sign = lambda v: (v > 1e-9) - (v < -1e-9)
+    agree = sum(sign(a[i] - a[j]) * sign(b[i] - b[j]) for i, j in pairs)
+    return agree / len(pairs)
+
+
+def sensitivity(rows):
+    datasets = list(dict.fromkeys(r["dataset"] for r in rows))
+    methods = list(dict.fromkeys(r["method"] for r in rows))
+    def scores(weights, name):
+        out = []
+        for m in methods:
+            runs = [r for r in rows if r["dataset"] == name and r["method"] == m]
+            out.append(statistics.mean(sum(w * float(r[c]) for w, c in zip(weights, COMPONENTS)) - float(r["penalty"])
+                                       for r in runs))
+        return out
+    result = []
+    for scenario, weights in weight_scenarios():
+        for name in datasets:
+            base, now = scores(BASE_WEIGHTS, name), scores(weights, name)
+            order = sorted(range(len(methods)), key=lambda i: -now[i])
+            result.append({"scenario": scenario, "weights": " ".join(f"{w:.1f}" for w in weights),
+                           "dataset": name, "best": methods[order[0]],
+                           "ranking": " > ".join(methods[i] for i in order),
+                           "kendall": round(kendall(base, now), 3),
+                           "greedy_last": int(order[-1] == methods.index("greedy")),
+                           **{f"Q_{m}": round(v, 3) for m, v in zip(methods, now)}})
+    return result
+
+
 def wanted(part):
     return ONLY is None or part in ONLY
 
@@ -137,6 +189,29 @@ def measure():
                                      "gain": float(r["search_best_score"]) - float(r["search_baseline_score"]),
                                      "worse_accepted": r["worse_accepted"], "ms": r["schedule_ms"]})
         write("metaheuristic.csv", rows)
+
+    # 4b. Sensitivity of the civilization weights. Each plan is produced once
+    #     with the default weights (greedy and the three metaheuristics, 40 evaluations, K=4 candidate ships as auto uses above 200 missions,
+    #     3 seeds); its six components and its penalty are then
+    #     re-weighted. A weight set is robust if the methods keep their order.
+    if wanted("weights"):
+        rows = []
+        methods = [("greedy", ["--planner", "greedy"]),
+                   ("hill-climbing", ["--planner", "hybrid", "--metaheuristic", "hill-climbing"]),
+                   ("annealing", ["--planner", "hybrid", "--metaheuristic", "annealing"]),
+                   ("genetic", ["--planner", "hybrid", "--metaheuristic", "genetic"])]
+        for size, content in [("Small", "basic"), ("Small", "full"), ("Medium", "basic"), ("Medium", "full")]:
+            folder = dataset(size, content)
+            for method, args in methods:
+                for run_seed in ([1] if method == "greedy" else range(1, 4 if not QUICK else 2)):
+                    extra = FULL_EXTRA if content == "full" else []
+                    r = run(folder, ["--until-hours", "240", "--search-evaluations", "40", "--search-ms", "120000", "--candidate-ships", "4",
+                                     "--seed", str(run_seed), *args, *extra], "weights")
+                    rows.append({"dataset": folder.name, "method": method, "seed": run_seed,
+                                 **{k: r[k] for k in COMPONENTS}, "penalty": r["quality_penalty"],
+                                 "Q": r["civilization_quality"]})
+        write("weight-components.csv", rows)
+        write("weight-sensitivity.csv", sensitivity(rows))
 
     # 5. Scaling of the default pipeline, basic and full content.
     if wanted("scaling"):

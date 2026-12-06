@@ -340,7 +340,29 @@ Q = 30*S + 25*R + 10*E + 10*C + 10*X + 15*J
 CivilizationScore = Q - b(milisekondaLlogaritje,1000) - b(memorieMaksimale,256 MiB)
 ```
 
-Mbijetesa dhe siguria e resurseve marrin peshat më të mëdha sepse parandalimi i humbjes së popullsisë dhe i mungesave është parësor. Normalizimi parandalon që kostot e papërpunuara të mbizotërojnë çdo përfitim. Këto janë supozime dizajni të deklaruara, jo koeficientë zyrtarë. Për ushqim/ujë të paplotësuar u me konsum ditor c>0, popullsia bëhet `P*exp(-0.02*u/c)`: model sintetik mbijetese, jo biologji.
+**Arsyetimi i peshave.** Specifikimi kërkon që peshat të përcaktohen dhe të arsyetohen; ato janë zgjedhje e projektit, jo koeficientë zyrtarë.
+
+| Komponenti | Pesha | Arsyeja |
+|---|---:|---|
+| S: mbijetesa e popullsisë | 30 | Humbja e jetës nuk kthehet; është qëllimi parësor i qytetërimit |
+| R: siguria e resurseve | 25 | Mungesat e ushqimit, ujit dhe ilaçeve shkaktojnë humbjen e popullsisë; parandalimi i tyre është shkaku, mbijetesa pasoja |
+| J: suksesi i misioneve | 15 | Mat drejtpërdrejt punën e planifikuesit (prioritet × rëndësi), por është mjet për S dhe R, jo qëllim në vetvete |
+| E: rritja ekonomike | 10 | Përfitim afatgjatë nga ndërtimet; dytësor ndaj mbijetesës |
+| C: progresi shkencor | 10 | Si më sipër |
+| X: zgjerimi territorial | 10 | Si më sipër |
+
+Shuma e peshave pozitive është 100, kështu që Q lexohet si përqindje. Penalitetet (transporti, karburanti, energjia, mbetjet, rreziku, dështimet) janë të kufizuara me `b(x,a)=x/(a+x)` dhe së bashku heqin të shumtën 18 pikë: kostot ndikojnë në zgjedhje, por nuk mund ta bëjnë më të mirë një plan që lë njerëz pa furnizim.
+
+**Analiza e ndjeshmërisë.** Për të treguar që përfundimet nuk varen nga këta numra të saktë, `tools/Run-AlgorithmComparison.py --only weights` i prodhon planet një herë me peshat parazgjedhur: greedy, hill climbing, kalitja dhe GA, me 40 vlerësime, K=4 anije kandidate dhe 3 farë, në Small dhe Medium, me përmbajtje bazë dhe të plotë. Pastaj i rivlerëson me 14 grupe peshash: parazgjedhja, secila peshë ×0.5 dhe ×1.5 (peshat pozitive rishkallëzohen në shumën 100) dhe peshat e barabarta (16.7 secila). Për çdo grup krahasohet renditja e metodave me renditjen parazgjedhur me korrelacionin e Kendall (1 = e njëjta renditje).
+
+| Rezultati (56 kombinime: 14 grupe peshash × 4 datasete) | Vlera |
+|---|---:|
+| Renditja e metodave e pandryshuar (Kendall = 1) | **54 / 56** |
+| Metoda më e mirë e pandryshuar | **54 / 56** |
+| Greedy mbetet i fundit (kërkimi gjithmonë ndihmon) | **56 / 56** |
+| Kendall më i ulët | 0.67 (vetëm J ×0.5 në Small dhe Small-full) |
+
+I vetmi ndryshim ndodh kur pesha e misioneve përgjysmohet: në Small hill climbing dhe kalitja ndërrojnë vendet, me një diferencë 0.005–0.007 pikë Q, brenda zhurmës së farave. Pra përfundimet e krahasimeve në këtë raport (kërkimi mbi greedy dhe renditja e metodave) nuk varen nga zgjedhja e saktë e peshave. Kufizimi: planet prodhohen me peshat parazgjedhur dhe vetëm rivlerësohen. Një optimizues që e njeh peshën e re mund të zgjedhë plane të tjera, por kjo do të ndryshonte vetëm planet, jo modelin e vlerësimit. Të dhënat janë te [weight-sensitivity.csv](docs/experiments/weight-sensitivity.csv) dhe [weight-components.csv](docs/experiments/weight-components.csv). Për ushqim/ujë të paplotësuar u me konsum ditor c>0, popullsia bëhet `P*exp(-0.02*u/c)`: model sintetik mbijetese, jo biologji.
 
 **Pikëzimi i garës.** Specifikimi jep modelin `Score = αQ - βT - γM - δR`. Programi e llogarit drejtpërdrejt me `--score-weights α,β,γ,δ`:
 

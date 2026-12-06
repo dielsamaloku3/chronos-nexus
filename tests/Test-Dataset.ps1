@@ -112,6 +112,8 @@ if($LASTEXITCODE -ne 0){throw "Weighted competition score failed: $output"}
 $r=Import-Csv "$directory/score-weighted.csv"
 $expected=2*[double]$r.civilization_quality-0.5*[double]$r.operational_cost_index
 if([math]::Abs([double]$r.competition_score-$expected) -gt 1e-6 -or $r.score_alpha -ne 2 -or $r.score_delta -ne 0.5){throw 'Weighted competition score incorrect'}
+$rebuilt=30*[double]$r.survival_rate+25*[double]$r.resource_security+10*[double]$r.economic_growth+10*[double]$r.scientific_progress+10*[double]$r.territorial_expansion+15*[double]$r.mission_success-[double]$r.quality_penalty
+if([math]::Abs($rebuilt-[double]$r.civilization_quality) -gt 1e-9){throw 'Reported components do not rebuild Q'}
 foreach($bad in @('1,2,3','1,-1,0,0','1,x,0,0')) {
     $output=& $Executable --dataset $routeRepair --until-hours 48 --score-weights $bad --summary 2>&1
     if($LASTEXITCODE -ne 1){throw "Invalid score weights accepted: $bad"}

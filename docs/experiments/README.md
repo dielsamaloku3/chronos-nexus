@@ -24,6 +24,10 @@ arrivals; the route-search and metaheuristic rows do not depend on those changes
   each plan stress-tested in 20 scenarios with route delays.
 - `metaheuristic.csv`, `metaheuristic.svg`: simulated annealing vs hill climbing vs genetic algorithm,
   four Small datasets, five seeds, 40 and 150 evaluations.
+- `weight-components.csv`, `weight-sensitivity.csv`: the civilization weights
+  justified by sensitivity: plans of greedy and the three metaheuristics on Small
+  and Medium (basic and full) re-weighted under 14 weight sets; method ranking
+  compared with Kendall agreement.
 - `scaling-current.csv`, `scaling-current.svg`: the default pipeline at every
   size, basic and full content (three repetitions; one for Extreme).
 - `exact-vs-heuristic.csv`, `exact-gap.svg`, `exact-search.svg`: exact Branch
