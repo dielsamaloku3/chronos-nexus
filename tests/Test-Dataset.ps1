@@ -52,7 +52,7 @@ if ($LASTEXITCODE -ne 0) { throw "Reactive CLI failed: $output" }
 $report = Import-Csv "$directory/reactive.csv"
 if ($report.completed -ne 1 -or $report.unmet_consumption -ne 0 -or
     $report.response_missions -ne 1 -or $report.response_attempts -ne 2) {
-    throw 'Reactive report does not match execution'
+    throw "Reactive report does not match execution: completed $($report.completed), unmet $($report.unmet_consumption), response missions $($report.response_missions), attempts $($report.response_attempts), failed $($report.failed). Output: $output"
 }
 $output = & $Executable --dataset $reactiveExample --react-to-events 2>&1
 if ($LASTEXITCODE -ne 1) { throw 'Reactive mode accepted missing horizon' }
