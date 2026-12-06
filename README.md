@@ -41,6 +41,8 @@ Klikoni dy herë **Run-Chronos.cmd** në dosjen e projektit. Ai e kompajlon apli
 
 Nevojitet një kompajler C++20. Lëshuesi përdor PowerShell 7 (`pwsh`) kur ekziston, përndryshe Windows PowerShell 5.1 që vjen me Windows. `g++` kërkohet në PATH ose te `C:/msys64/ucrt64/bin/g++.exe`. Nga PowerShell mund të zgjidhni rastin:
 
+Nëse Windows thotë *"running scripts is disabled on this system"*, përdorni `.cmd` me të njëjtat argumente (p.sh. `.\Run-Chronos.cmd -Scenario Civilization`), ose `powershell -ExecutionPolicy Bypass -File .\Run-Chronos.ps1 -Scenario Civilization`. Të dyja e lejojnë skriptin vetëm për atë ekzekutim, pa ndryshuar cilësimet e sigurisë së Windows.
+
 ```powershell
 ./Run-Chronos.ps1                        # Extreme: 100,000 planetë, 1,500,000 rrugë, 100,000 misione
 ./Run-Chronos.ps1 -Scenario Small        # Shembull i shkurtër mësimor
