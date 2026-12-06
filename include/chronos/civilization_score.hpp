@@ -3,7 +3,19 @@
 namespace chronos {
 struct CivilizationScore {
     double quality{}, score{}, survival{}, security{}, economy{}, science{}, expansion{}, missions{};
+    // R of the competition formula: operational cost and risk index in
+    // [0,100], the mean of the bounded transport-cost, fuel and risk terms.
+    double operationalCost{};
 };
+// Competition score Score = alpha*Q - beta*T - gamma*M - delta*R from the
+// specification. T is the execution time in seconds, M the peak memory in MiB
+// and R the operational cost and risk index. The coefficients are announced
+// by the course; the default (1,0,0,0) gives Score = Q.
+struct ScoreWeights { double alpha{1}, beta{}, gamma{}, delta{}; };
+inline double competitionScore(const ScoreWeights& w, double quality, double seconds,
+                               double memoryMiB, double operationalCost) {
+    return w.alpha*quality - w.beta*seconds - w.gamma*memoryMiB - w.delta*operationalCost;
+}
 inline CivilizationScore scoreCivilization(const Galaxy& initial,const std::vector<Mission>& missions,
     const DeliveryResults& result,double elapsedMs=0,std::uint64_t peakBytes=0) {
     for(double value:{result.populationPotential,result.survivingPopulation,result.totalDemand,
@@ -51,6 +63,8 @@ inline CivilizationScore scoreCivilization(const Galaxy& initial,const std::vect
         -2*bounded(result.transportationCost,scale)-2*bounded(result.fuelConsumed,scale)
         -2*bounded(result.energyConsumed,scale)-5*bounded(result.waste,scale)
         -2*bounded(result.accumulatedRisk,1)-5*failedFraction;
+    out.operationalCost=100.0*(bounded(result.transportationCost,scale)+bounded(result.fuelConsumed,scale)
+        +bounded(result.accumulatedRisk,1))/3.0;
     out.score=out.quality-bounded(std::max(0.0,elapsedMs),1000)-bounded(static_cast<double>(peakBytes),256.0*1024*1024);
     if(!std::isfinite(out.score)) throw std::invalid_argument("Civilization score overflow");
     return out;

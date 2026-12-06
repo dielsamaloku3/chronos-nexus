@@ -258,7 +258,7 @@ Ecja mund të kalojë në renditje më të këqija për t'u larguar nga optimume
 
 | Kushti | Zgjedhja | Pse |
 |---|---|---|
-| ≤ 8 misione, objektivi operacional | `exact` (Branch and Bound) | Optimumi i provuar gjendet në më pak se 1 s (tabela e B&B më poshtë) |
+| ≤ 8 misione (të dy objektivat) | `exact` (Branch and Bound) | Optimumi i provuar gjendet në më pak se 1 s (tabela e B&B më poshtë) |
 | > 2,000 misione, > 20,000 rrugë ose pa kohë kërkimi | `greedy` me kërkim të peshuar të anijeve të afërta, K=4 (K=2 nga 10,000 misione) | Një vlerësim i vetëm kushton sekonda |
 | përndryshe | një **vlerësim provë** mat koston `t` të një planifikimi+ekzekutimi; nëse `--search-ms / t ≥ 4`, `hybrid` me `min(vlerësime, buxhet/t)` vlerësime, ndryshe `greedy` | Kërkimi lokal ia vlen vetëm kur buxheti paguan disa vlerësime |
 | hibrid me ≥ 100 vlerësime | kalitje e simuluar, ndryshe hill climbing | Matjet: me 40 vlerësime metodat janë praktikisht të barabarta; me 150, kalitja fiton në datasetet unazë (topologjia parazgjedhur) |
@@ -280,8 +280,9 @@ BB(prefiksi):
 ```
 
 - **Kufiri i sipërm.** Një mision i prefiksit që dekoderi nuk e caktoi humbet për çdo vazhdim. UB supozon që të gjithë misionet e tjera përfundojnë me ngarkesë të plotë, dhe zbret vetëm penalitetet që prefiksi i ka tashmë: `UB = 100*(0.65*(W-Wh)/W + 0.35*(R-Rh)/R) - 20*max(0, Up - Rmbetur)/R - termat e karburantit, kostos dhe rrezikut të prefiksit`. Është kufi i vlefshëm sepse përfundimi ⊆ caktimit, çdo njësi e dorëzuar parandalon të shumtën një njësi konsumi të paplotësuar, dhe shtimi i misioneve nuk e ul kurrë karburantin, koston ose rrezikun.
+- **Objektivi i qytetërimit.** Me `--objective civilization` (parazgjedhja) B&B maksimizon cilësinë e plotë `Q = 30S + 25R + 10E + 10C + 10X + 15J - penalitetet`. Mbijetesa, siguria e resurseve, ekonomia, shkenca dhe zgjerimi mund të lëvizin në të dy drejtimet kur shtohen misione (p.sh. rritja e popullsisë rrit kërkesën), prandaj kufiri u jep vlerën maksimale 1 dhe mban vetëm atë që është e sigurt: dobinë e humbur të misioneve në `J` dhe penalitetet e transportit, karburantit dhe rrezikut që prefiksi i ka tashmë: `UB = 85 + 15*(W-Wh)/W - penalitetet e prefiksit`. Ky kufi është më i dobët, por dominimi (më poshtë) është ekzakt për çdo objektiv dhe bën pjesën më të madhe të krasitjes. `exact_test` e verifikon edhe këtë objektiv me enumerimin e plotë.
 - **Dominimi (memoizimi).** Gjendja e dekoderit pas një prefiksi (pozicionet dhe kohët e anijeve, kapaciteti i rrugëve, regjistri i stokut) përcaktohet plotësisht nga caktimet. Dy prefikse me të njëjtën bashkësi misionesh dhe të njëjtat caktime japin të njëjtin plan për çdo vazhdim, prandaj zgjerohet vetëm i pari. Me pak anije, shumë renditje të misioneve të pavarura japin të njëjtat caktime: në n=8 B&B vlerëson mesatarisht 95 renditje të plota në vend të 40,320.
-- **Korrektësia.** Me krasitje të sakta, B&B kthen optimumin e enumerimit të plotë. Testi `exact_test` e krahason me enumerimin e plotë në 12 instanca të rastësishme, dhe `exact_benchmark` në 25 instanca nga Small (n=4–8); të gjitha përputhen.
+- **Korrektësia.** Me krasitje të sakta, B&B kthen optimumin e enumerimit të plotë. Testi `exact_test` e krahason me enumerimin e plotë në 12 instanca të rastësishme për secilin objektiv, dhe `exact_benchmark` në 25 instanca nga Small (n=4–8); të gjitha përputhen.
 - **Kompleksiteti.** Rasti më i keq `O(M! * M * S)`, ku S është kostoja e një dekodimi. Kufijtë `nodeLimit` dhe koha e ndalojnë kërkimin; atëherë `optimal=false` dhe kthehet më e mira e gjetur, që nuk është kurrë më e keqe se greedy.
 
 ### Komponentët NP-të vështirë dhe pse përdoren heuristika
@@ -340,6 +341,17 @@ CivilizationScore = Q - b(milisekondaLlogaritje,1000) - b(memorieMaksimale,256 M
 ```
 
 Mbijetesa dhe siguria e resurseve marrin peshat më të mëdha sepse parandalimi i humbjes së popullsisë dhe i mungesave është parësor. Normalizimi parandalon që kostot e papërpunuara të mbizotërojnë çdo përfitim. Këto janë supozime dizajni të deklaruara, jo koeficientë zyrtarë. Për ushqim/ujë të paplotësuar u me konsum ditor c>0, popullsia bëhet `P*exp(-0.02*u/c)`: model sintetik mbijetese, jo biologji.
+
+**Pikëzimi i garës.** Specifikimi jep modelin `Score = αQ - βT - γM - δR`. Programi e llogarit drejtpërdrejt me `--score-weights α,β,γ,δ`:
+
+```text
+Score = α*Q - β*T - γ*M - δ*R
+T = koha totale e ekzekutimit në sekonda (ngarkim + planifikim + simulim)
+M = memoria maksimale rezidente në MiB
+R = 100 * (b(kostoTransporti,D) + b(karburant,D) + b(rrezikAditiv,1)) / 3   ∈ [0,100]
+```
+
+Q dhe R janë në të njëjtën shkallë 0–100, kështu që koeficientët zyrtarë mund të futen pa ndryshuar kodin. Pa opsionin, peshat janë `(1,0,0,0)` dhe `Score = Q`. Raporti shton kolonat `competition_score`, `score_alpha`, `score_beta`, `score_gamma`, `score_delta` dhe `operational_cost_index`, dhe CLI shtyp zbërthimin, p.sh. `Competition score: 72.04 = 1*Q(74.33) - 0.5*T(0.04 s) - 0.01*M(4.85 MiB) - 0.2*R(11.11)`. Një pikë më e lartë është më e mirë. Meqë T dhe M hyjnë në pikë, përshpejtimet e përshkruara te [shkallëzimi](#shkallëzimi-i-pipeline-it-parazgjedhur) rrisin drejtpërdrejt pikën e garës.
 
 Hibridi optimizon Q pa zhurmën e kohës së makinës. Pikëzimi përfundimtar penalizon koston e llogaritjes, prandaj një ekzekutim më i shpejtë merr `civilization_score` pak më të lartë me të njëjtat rezultate. `planning_score` historik nuk duhet përzier numerikisht me pikëzimin e plotë.
 
@@ -530,19 +542,19 @@ Cilësimet e lëshuesit, tri përsëritje (një për Extreme), mediana e kohës.
 | basic | Small | 10 | 0 | 50 | 37 / 0 / 13 | 63.14 | 0.05 | 5.4 | A* (ALT) | i plotë |
 | basic | Medium | 100 | 0 | 500 | 462 / 0 / 38 | 65.41 | 0.70 | 11.9 | A* (ALT) | i plotë |
 | basic | Large | 1,000 | 0 | 5,000 | 4,569 / 0 / 431 | 65.67 | 1.04 | 70.6 | A* (ALT) | i plotë |
-| basic | **Extreme** | 20,000 | 0 | 100,000 | **96,151** / 0 / 3,849 | 67.37 | 21.8 | 848 | Dijkstra | i plotë |
-| full | Small | 10 | 39 | 122 | 51 / 6 / 70 | 64.43 | 0.10 | 6.5 | A* (ALT) | i plotë |
-| full | Medium | 100 | 58 | 1,040 | 746 / 22 / 282 | 68.79 | 1.84 | 19.1 | A* (ALT) | i plotë |
-| full | Large | 1,000 | 579 | 5,981 | 4,788 / 132 / 1,122 | 59.54 | 7.41 | 126.5 | A* (ALT) | i plotë |
-| full | **Extreme** | 20,000 | 580 | 101,374 | **95,071** / 66 / 6,257 | 62.19 | 72.6 | 1,484 | Dijkstra | i plotë |
+| basic | **Extreme** | 20,000 | 0 | 100,000 | **96,151** / 0 / 3,849 | 67.37 | 17.7 | 859 | Dijkstra | i plotë |
+| full | Small | 10 | 39 | 122 | 51 / 6 / 70 | 64.43 | 0.09 | 6.5 | A* (ALT) | i plotë |
+| full | Medium | 100 | 58 | 1,040 | 746 / 22 / 282 | 68.79 | 1.76 | 19.3 | A* (ALT) | i plotë |
+| full | Large | 1,000 | 579 | 5,981 | 4,788 / 132 / 1,122 | 59.54 | 6.57 | 126.9 | A* (ALT) | i plotë |
+| full | **Extreme** | 20,000 | 580 | 101,374 | **95,071** / 66 / 6,257 | 62.19 | 33.2 | 1,497 | Dijkstra | i plotë |
 
 ![Shkallëzimi: misione, kohë dhe memorie](docs/experiments/scaling-current.svg)
 
 Tri përsëritjet japin rezultate identike; ndryshon vetëm koha. Në të gjitha madhësitë planifikuesi përfundon brenda buxhetit (`i plotë`); misionet e paplanifikuara janë të parealizueshme me flotën e lirë dhe afatet, jo të ndërprera. Në Medium, meta-optimizimi tani zgjedh hibridin (një vlerësim kushton 64–150 ms, buxheti 5 s), prandaj Medium përfundon 3 (basic) dhe 14 (full) misione më shumë se me greedy, me më shumë kohë llogaritjeje (0.12 → 0.70 s, 0.41 → 1.84 s).
 
-Para nënbuxhetit për kërkimin Pareto, Extreme ndalonte te buxheti i nyjeve me vetëm **70,324** (basic) dhe **70,197** (full) misione të përfunduara, sepse 15–16 kërkime Pareto (dy Dijkstra të kundërta mbi 100,000 lokacione secila) harxhonin rreth gjysmën e 16M nxjerrjeve pa riparuar asnjë mision. Me nënbuxhetin, kërkimet Pareto (29–31) ndalohen te pjesa e tyre dhe planifikimi i Extreme përfundon brenda kufirit 20 s: **96,151** (basic) dhe **95,071** (full) misione të përfunduara, me Q 67.37 dhe 62.19. Në një matje të mëparshme në të njëjtin laptop i njëjti kod ndalonte te kufiri 20 s me 90,739 dhe 85,367; afër kufirit kohor rezultati varet nga shpejtësia e makinës, prandaj kohët e Extreme ndryshojnë nga ekzekutimi në ekzekutim. Në Extreme full, 47.1 s nga 72.6 shkojnë në ekzekutim, ku riparimi pas ngjarjeve (14.7 s) dhe reagimet ndaj resurseve (20.6 s) janë pjesa më e madhe; kjo është pika kryesore e mbetur për optimizim.
+Para nënbuxhetit për kërkimin Pareto, Extreme ndalonte te buxheti i nyjeve me vetëm **70,324** (basic) dhe **70,197** (full) misione të përfunduara, sepse 15–16 kërkime Pareto (dy Dijkstra të kundërta mbi 100,000 lokacione secila) harxhonin rreth gjysmën e 16M nxjerrjeve pa riparuar asnjë mision. Me nënbuxhetin, kërkimet Pareto (29–31) ndalohen te pjesa e tyre dhe planifikimi i Extreme përfundon brenda kufirit 20 s: **96,151** (basic) dhe **95,071** (full) misione të përfunduara, me Q 67.37 dhe 62.19. Në një matje të mëparshme në të njëjtin laptop i njëjti kod ndalonte te kufiri 20 s me 90,739 dhe 85,367; afër kufirit kohor rezultati varet nga shpejtësia e makinës, prandaj kohët e Extreme ndryshojnë nga ekzekutimi në ekzekutim. Më parë, në Extreme full 47.1 s nga 72.6 shkonin në ekzekutim (riparimi pas ngjarjeve 14.7 s, reagimet ndaj resurseve 20.6 s) dhe planifikimi merrte 17–20 s. Optimizimet e 6 dhjetorit (tabela më poshtë) i ulën në **9.9 s** ekzekutim dhe **11.2 s** planifikim: Extreme full përfundon tani në 28–33 s në vend të 72.6 s, Extreme basic në 17.7 s në vend të 21.8 s, me të njëjtat misione dhe të njëjtin Q. Planifikimi i Extreme tani mbetet afërsisht 9 s nën kufirin 20 s, kështu që rezultati nuk varet më nga shpejtësia e makinës si më parë.
 
-### Optimizimet e performancës (5 dhjetor 2026)
+### Optimizimet e performancës (5–6 dhjetor 2026)
 
 Të gjitha ndryshimet më poshtë i lënë rezultatet (misione të përfunduara/të dështuara, dorëzime, Q) **identike** në Small, Medium dhe Large, basic dhe full; ndryshon vetëm koha dhe numri i nyjeve të vizituara.
 
@@ -554,6 +566,9 @@ Të gjitha ndryshimet më poshtë i lënë rezultatet (misione të përfunduara/
 | Rruga e ngarkuar para afrimit në variantin me të gjitha anijet | Small-full: 23k → 15k lokacione, koha totale 288 → 117 ms; Medium-full 521 → 354 ms |
 | Nënbuxhet për kërkimin Pareto | Extreme: 70,324 → 92,684 misione të përfunduara (shih më lart) |
 | Totali në Large-full (mediana e 3 ekzekutimeve) | 12.4 s → 8.7 s |
+| **6 dhjetor:** evidencë inkrementale gjatë ekzekutimit: kapaciteti i mbetur i rrugëve, misionet aktive për anije dhe për resurs përditësohen në çdo shtim, mbarim ose anulim plani, në vend që çdo ngjarje të skanojë të gjitha ~95k udhëtimet | Extreme full: reagimet 20.6 → 5.2 s, riparimi 14.7 → 1.0 s, ekzekutimi 47.1 → 9.9 s; Large-full 9.4 → 6.8 s |
+| **6 dhjetor:** në Dijkstra/A*, brinja që nuk e përmirëson koston e fqinjit hidhet para kërkimit të kapacitetit të mbetur në hash map | Extreme: planifikimi 20.0 → 12.2 s (8.15M nyje, rezultat identik) |
+| Totali në Extreme full | 72.6 s → 33.2 s (eksperimenti i shkallëzimit), 28.2 s në një ekzekutim të vetëm |
 
 Një ndalim i hershëm ekzakt për kërkimin e kundërt (ndalo kur janë vendosur të gjitha lokacionet me anije të mundshme) u provua dhe u hoq: kursente më pak se 0.1% të punës dhe kushtonte rreth 90 ms në Large për shkak të skanimit të anijeve për çdo mision.
 
@@ -620,6 +635,6 @@ Rezultatet aktuale për përmbajtjen e plotë janë në tabelën e [shkallëzimi
 
 Zbërthimi ofron më shumë se tri teknika thelbësisht të ndryshme dhe një modifikim të dokumentuar të planifikimit: kërkim heuristik dhe optimizim Pareto për rrugëzimin, ndërtim greedy me kalitje të simuluar për planifikimin, Branch and Bound ekzakt për instancat e vogla, rrjedhë me kosto minimale për furnizimin, programim dinamik me përafrim për zhvillimin, riparim inkremental për ngjarjet dhe një shtresë meta-optimizimi që zgjedh mes tyre. Garancitë formale vlejnë lokalisht: shtigjet më të shkurtra skalare, A* me kufij konsistentë, kërkimi Pareto (përveç kur cungohet), optimumi i B&B mbi renditjet (i verifikuar me enumerim të plotë), rrjedha mbi brinjët kandidate, knapsack-u aditiv dhe përafrimi i tij, ruajtja e rrjedhës dhe cilësia jo-zbritëse e hibridit. Optimizimi global i qytetërimit mbetet heuristik.
 
-Kufizimet përfshijnë: përjashtim konservativ të anijeve të angazhuara gjatë riparimit, pa rimbushje karburanti, kapacitete me dritare fikse, pa riprovim automatik të çdo pune të dështuar, regjistër stoku konservativ, temperatura të kalitjes të akorduara vetëm në Small, dhe dobi/mbijetesë/pasiguri sintetike. Në Extreme planifikimi merr 17–20 s, afër kufirit kooperativ prej 20 s: në këtë matje mbeten të paplanifikuara 3.8% (basic) dhe 6.2% (full) e misioneve, por në një makinë më të ngadaltë kufiri mund ta ndalojë më herët (në një matje të mëparshme 9% dhe 16%). Hyrjet shumë më të mëdha se Extreme kërkojnë buxhet proporcionalisht më të madh. Formatet e fshehura të vlerësimit dhe koeficientët zyrtarë të pikëzimit duhen përshtatur nëse jepen më vonë.
+Kufizimet përfshijnë: përjashtim konservativ të anijeve të angazhuara gjatë riparimit, pa rimbushje karburanti, kapacitete me dritare fikse, pa riprovim automatik të çdo pune të dështuar, regjistër stoku konservativ, temperatura të kalitjes të akorduara vetëm në Small, dhe dobi/mbijetesë/pasiguri sintetike. Në Extreme planifikimi merr rreth 11–12 s nga kufiri kooperativ prej 20 s: mbeten të paplanifikuara 3.8% (basic) dhe 6.2% (full) e misioneve, të parealizueshme me flotën dhe afatet; në një makinë shumë më të ngadaltë kufiri mund ta ndalojë sërish më herët. Hyrjet shumë më të mëdha se Extreme kërkojnë buxhet proporcionalisht më të madh. Formatet e fshehura të vlerësimit dhe koeficientët zyrtarë të pikëzimit duhen përshtatur nëse jepen më vonë.
 
 Rezultatet mbështesin reduktimin e kërkimit të shtrenjtë të kandidatëve nën kufizime resursesh, duke matur si humbjen ashtu edhe fitimin e cilësisë. Përmirësime të ardhshme: futja në orarët e anijeve të zëna, optimizim stokastik mbi skenarët dhe dobi e kalibruar, pa ndryshuar kontratën e validuar të hyrjes/ekzekutimit.

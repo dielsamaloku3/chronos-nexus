@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
           << "Usage: chronos_nexus --dataset DIRECTORY [options]\n"
           << "  --until-hours H --forecast-days D --react-to-events\n"
           << "  --construction-budget N --planner greedy|hybrid|selective|exact|auto\n"
-          << "    (exact: Branch and Bound, at most 12 missions, operational objective)\n"
+          << "    (exact: Branch and Bound over mission orders, at most 12 missions)\n"
           << "  --objective civilization|operational (default civilization)\n"
           << "  --search-evaluations N --search-ms MS --seed N\n"
           << "  --candidate-ships K (0 = all) --no-route-cache\n"
@@ -82,6 +82,7 @@ int main(int argc, char** argv) {
           << "  --route-search astar|dijkstra --robustness L (0..1) --pareto-labels N\n"
           << "  --forecast-allocation flow|greedy --metaheuristic annealing|hill-climbing\n"
           << "  --replan incremental|full (route events: repair affected ships or all)\n"
+          << "  --score-weights A,B,G,D (competition score A*Q - B*seconds - G*MiB - D*R)\n"
           << "Search time/memory limits are cooperative; use tools/Run-Budgeted.ps1\n"
           << "for Windows process-tree time and committed-memory enforcement.\n"
           << "Without arguments: run the built-in teaching demonstration.\n";
@@ -110,6 +111,7 @@ int main(int argc, char** argv) {
             std::string routeSearch = "auto";
             std::string forecastAllocation = "flow";
             std::string replanMode = "incremental";
+            chronos::ScoreWeights scoreWeights;
             std::unordered_set<std::string> seen;
             for (int index = 1; index < argc; ++index) {
                 const std::string option = argv[index];
@@ -132,7 +134,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (option != "--dataset" && option != "--forecast-days" &&
-                    option != "--until-hours" && option != "--report" && option != "--construction-budget" && option != "--planner" && option != "--search-evaluations" && option != "--search-ms" && option != "--seed" && option != "--max-search-nodes" && option != "--max-candidates" && option != "--planner-ms" && option != "--memory-mb" && option != "--uncertainty-samples" && option != "--max-delay-fraction" && option != "--uncertainty-report" && option != "--candidate-ships" && option != "--objective" && option != "--plan-output" && option != "--nearby-search" && option != "--route-search" && option != "--robustness" && option != "--pareto-labels" && option != "--forecast-allocation" && option != "--replan" && option != "--metaheuristic" && option != "--initial-temperature")
+                    option != "--until-hours" && option != "--report" && option != "--construction-budget" && option != "--planner" && option != "--search-evaluations" && option != "--search-ms" && option != "--seed" && option != "--max-search-nodes" && option != "--max-candidates" && option != "--planner-ms" && option != "--memory-mb" && option != "--uncertainty-samples" && option != "--max-delay-fraction" && option != "--uncertainty-report" && option != "--candidate-ships" && option != "--objective" && option != "--plan-output" && option != "--nearby-search" && option != "--route-search" && option != "--robustness" && option != "--pareto-labels" && option != "--forecast-allocation" && option != "--replan" && option != "--score-weights" && option != "--metaheuristic" && option != "--initial-temperature")
                     throw std::invalid_argument("Unknown option: " + option);
                 if (++index == argc) throw std::invalid_argument("Missing value for " + option);
                 if (option == "--dataset") datasetDirectory = argv[index];
@@ -141,6 +143,22 @@ int main(int argc, char** argv) {
                     const std::string value=argv[index];
                     if(value!="civilization" && value!="operational") throw std::invalid_argument("Objective must be civilization or operational");
                     hybridOptions.civilizationObjective=value=="civilization";
+                }
+                else if (option == "--score-weights") {
+                    std::stringstream values(argv[index]);
+                    std::string part;
+                    std::vector<double> parsed;
+                    while (std::getline(values, part, ',')) {
+                        std::size_t used = 0;
+                        double value = 0;
+                        try { value = std::stod(part, &used); } catch (const std::exception&) { used = 0; }
+                        if (part.empty() || used != part.size() || !std::isfinite(value) || value < 0)
+                            throw std::invalid_argument("Score weights must be four nonnegative numbers: alpha,beta,gamma,delta");
+                        parsed.push_back(value);
+                    }
+                    if (parsed.size() != 4)
+                        throw std::invalid_argument("Score weights must be four nonnegative numbers: alpha,beta,gamma,delta");
+                    scoreWeights = {parsed[0], parsed[1], parsed[2], parsed[3]};
                 }
                 else if (option == "--nearby-search") {
                     const std::string value=argv[index];
@@ -226,8 +244,6 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("--react-to-events requires --until-hours");
             if (planner != "greedy" && planner != "hybrid" && planner != "selective" && planner != "exact" && planner != "auto")
                 throw std::invalid_argument("Planner must be greedy, hybrid, selective, exact or auto");
-            if (planner == "exact" && hybridOptions.civilizationObjective)
-                throw std::invalid_argument("The exact planner bounds the operational score: add --objective operational");
             if(uncertaintySamples && !untilHours) throw std::invalid_argument("Uncertainty tests require --until-hours");
             if(!uncertaintyReport.empty() && !uncertaintySamples) throw std::invalid_argument("Uncertainty report requires positive sample count");
             if (planner != "greedy" && !untilHours)
@@ -301,7 +317,7 @@ int main(int argc, char** argv) {
             // Meta-optimization layer: a documented cost-model selector, not a
             // learned one. It picks the algorithm from the instance size, the
             // time budget and the measured cost of one evaluation:
-            //   exact   <= 8 missions, operational objective: Branch and Bound
+            //   exact   <= 8 missions: Branch and Bound
             //           (proven optimum over mission orders within --search-ms);
             //   hybrid  when the budget pays for >= 4 full schedule+execution
             //           evaluations (measured by one probe evaluation, for up to
@@ -317,7 +333,7 @@ int main(int argc, char** argv) {
                 const std::size_t missionCount=data.missions.size();
                 if(missionCount>200 && !seen.contains("--candidate-ships"))
                     candidateShips=missionCount>=10000 ? 2 : 4; // Weighted reverse search finds usable ships directly; small K suffices.
-                if(missionCount<=8 && !hybridOptions.civilizationObjective && selectedFacilities.empty()) {
+                if(missionCount<=8) {
                     planner="exact"; autoReason="at most 8 missions: exact Branch and Bound";
                 } else if(hybridOptions.milliseconds<=0 || missionCount>2000 || data.galaxy.routeCount()>20000) {
                     planner="greedy"; autoReason="large instance or no search time: one greedy pass";
@@ -356,6 +372,7 @@ int main(int argc, char** argv) {
                 chronos::ExactOptions exactOptions;
                 exactOptions.milliseconds=hybridOptions.milliseconds>0 ? hybridOptions.milliseconds : 60000;
                 exactOptions.stockAware=hybridOptions.stockAware; exactOptions.weightedNearby=hybridOptions.weightedNearby;
+                exactOptions.civilizationObjective=hybridOptions.civilizationObjective;
                 auto exact=chronos::planExact(data.galaxy,data.ships,data.missions,*untilHours,exactOptions,selectedFacilities);
                 search.baselineScore=exact.baselineScore; search.bestScore=exact.bestScore;
                 search.evaluations=exact.leaves; search.nodes=exact.nodes; search.timeLimitReached=!exact.optimal;
@@ -416,6 +433,12 @@ int main(int argc, char** argv) {
             const double meanReplan=replanAttempts ? (deliveries.responseMilliseconds+deliveries.repairMilliseconds)/replanAttempts : 0;
             const auto exploredStates=(search.evaluations?search.nodes:schedule.routeNodesExplored)+deliveries.responseNodes+deliveries.repairNodes;
             const auto totalCandidates=(search.evaluations?search.candidates:schedule.candidateAssignmentsChecked)+deliveries.responseCandidates+deliveries.repairCandidates;
+            const double totalSeconds=std::chrono::duration<double>(finished-start).count();
+            const double peakMiB=static_cast<double>(peakMemory)/(1024.0*1024.0);
+            const double competition=chronos::competitionScore(scoreWeights,civilization.quality,totalSeconds,peakMiB,civilization.operationalCost);
+            std::cout << "Competition score: " << competition << " = " << scoreWeights.alpha << "*Q(" << civilization.quality
+                      << ") - " << scoreWeights.beta << "*T(" << totalSeconds << " s) - " << scoreWeights.gamma << "*M("
+                      << peakMiB << " MiB) - " << scoreWeights.delta << "*R(" << civilization.operationalCost << ")\n";
             std::cout << "Civilization score: " << civilization.score << " | survival: " << civilization.survival
                       << " | resource security: " << civilization.security << " | new missions: " << deliveries.eventMissions.size() << '\n';
             std::cout << "Construction: selected " << selectedFacilities.size()
@@ -486,7 +509,7 @@ int main(int argc, char** argv) {
             if (!reportPath.empty()) {
                 std::ofstream report(reportPath);
                 if (!report) throw std::runtime_error("Cannot open report: " + reportPath);
-                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective,forecast_search_nodes,forecast_candidates,forecast_stop,route_search,robustness,pareto_searches,pareto_repairs,forecast_allocation,forecast_requested,forecast_planned,forecast_weighted,worse_accepted,pareto_abandoned,replan\n";
+                report << "planets,routes,ships,input_missions,generated_missions,assigned,unscheduled,completed,failed,delivered,unmet_consumption,waste,fuel,events,simulated_hours,stock_updates,nodes,candidates,route_cache_hits,load_ms,forecast_ms,schedule_ms,execution_ms,total_ms,response_attempts,response_missions,response_ms,response_nodes,response_candidates,facility_count,construction_cost,completed_facilities,construction_ms,distance_travelled,transportation_cost,accumulated_risk,flight_hours,planning_score,peak_memory_bytes,search_evaluations,search_nodes,search_candidates,duplicate_orders,search_time_limit,search_baseline_score,search_best_score,budget_queue_pops,budget_candidates,planner,budget_stop,uncertainty_samples,uncertainty_mean,uncertainty_worst,uncertainty_stddev,uncertainty_ms,invalidated_plans,repaired_assignments,repair_ms,repair_nodes,civilization_score,civilization_quality,survival_rate,resource_security,economic_growth,scientific_progress,territorial_expansion,energy_consumed,population_lost,event_missions,states_explored,candidate_reduction_percent,mean_replan_ms,repair_candidates,total_candidates,candidate_solutions_evaluated,objective,forecast_search_nodes,forecast_candidates,forecast_stop,route_search,robustness,pareto_searches,pareto_repairs,forecast_allocation,forecast_requested,forecast_planned,forecast_weighted,worse_accepted,pareto_abandoned,replan,competition_score,score_alpha,score_beta,score_gamma,score_delta,operational_cost_index\n";
                 report << std::setprecision(17)
                        << data.galaxy.planetCount() << ',' << data.galaxy.routeCount() << ','
                        << data.ships.size() << ',' << suppliedMissions << ','
@@ -529,7 +552,9 @@ int main(int argc, char** argv) {
                        << schedule.paretoSearches << ',' << schedule.paretoRepairs << ','
                        << (forecastDays ? forecastAllocation : std::string("disabled")) << ','
                        << forecastStats.requested << ',' << forecastStats.planned << ',' << forecastStats.weightedCovered << ','
-                       << search.worseAccepted << ',' << schedule.paretoAbandoned << ',' << replanMode << '\n';
+                       << search.worseAccepted << ',' << schedule.paretoAbandoned << ',' << replanMode << ','
+                       << competition << ',' << scoreWeights.alpha << ',' << scoreWeights.beta << ','
+                       << scoreWeights.gamma << ',' << scoreWeights.delta << ',' << civilization.operationalCost << '\n';
                 report.flush();
                 if (!report) throw std::runtime_error("Failed writing report: " + reportPath);
             }

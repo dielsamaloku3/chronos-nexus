@@ -88,7 +88,7 @@ if($LASTEXITCODE -ne 1){throw 'Hybrid accepted missing horizon'}
 $output=& $Executable --dataset $reactiveExample --planner invalid --summary 2>&1
 if($LASTEXITCODE -ne 1){throw 'Invalid planner accepted'}
 # Exact Branch and Bound: proven optimum on a one-mission example, chosen by
-# auto for tiny operational instances, refused with the civilization objective.
+# auto for tiny instances, and also run with the civilization objective.
 $routeRepair = Join-Path (Split-Path $PSScriptRoot) 'examples/route-repair'
 foreach($planner in @('exact','auto')) {
     $output=& $Executable --dataset $routeRepair --until-hours 48 --planner $planner --objective operational --summary --report "$directory/exact-$planner.csv" 2>&1
@@ -96,10 +96,26 @@ foreach($planner in @('exact','auto')) {
     $r=Import-Csv "$directory/exact-$planner.csv"
     if($r.planner -ne 'exact' -or $r.search_time_limit -ne 0 -or [double]$r.search_best_score -lt [double]$r.search_baseline_score){throw "Exact planner report incorrect ($planner)"}
 }
-$output=& $Executable --dataset $routeRepair --until-hours 48 --planner exact --summary 2>&1
-if($LASTEXITCODE -ne 1){throw 'Exact planner accepted the civilization objective'}
+$output=& $Executable --dataset $routeRepair --until-hours 48 --planner exact --summary --report "$directory/exact-civilization.csv" 2>&1
+if($LASTEXITCODE -ne 0){throw "Exact planner failed with the civilization objective: $output"}
+if((Import-Csv "$directory/exact-civilization.csv").objective -ne 'civilization'){throw 'Exact planner ignored the civilization objective'}
 $output=& $Executable --dataset $routeRepair --until-hours 48 --replan sideways --summary 2>&1
 if($LASTEXITCODE -ne 1){throw 'Invalid replan mode accepted'}
+# Competition score: default weights (1,0,0,0) give Score = Q; given weights
+# give alpha*Q - beta*T - gamma*M - delta*R; malformed weights are rejected.
+$output=& $Executable --dataset $routeRepair --until-hours 48 --summary --report "$directory/score-default.csv" 2>&1
+if($LASTEXITCODE -ne 0){throw "Default competition score failed: $output"}
+$r=Import-Csv "$directory/score-default.csv"
+if([math]::Abs([double]$r.competition_score-[double]$r.civilization_quality) -gt 1e-9){throw 'Default competition score differs from Q'}
+$output=& $Executable --dataset $routeRepair --until-hours 48 --score-weights 2,0,0,0.5 --summary --report "$directory/score-weighted.csv" 2>&1
+if($LASTEXITCODE -ne 0){throw "Weighted competition score failed: $output"}
+$r=Import-Csv "$directory/score-weighted.csv"
+$expected=2*[double]$r.civilization_quality-0.5*[double]$r.operational_cost_index
+if([math]::Abs([double]$r.competition_score-$expected) -gt 1e-6 -or $r.score_alpha -ne 2 -or $r.score_delta -ne 0.5){throw 'Weighted competition score incorrect'}
+foreach($bad in @('1,2,3','1,-1,0,0','1,x,0,0')) {
+    $output=& $Executable --dataset $routeRepair --until-hours 48 --score-weights $bad --summary 2>&1
+    if($LASTEXITCODE -ne 1){throw "Invalid score weights accepted: $bad"}
+}
 Write-Output 'Planner CLI checks passed'
 $routeExample=Join-Path (Split-Path $PSScriptRoot) 'examples/route-repair'
 $output=& $Executable --dataset $routeExample --until-hours 24 --summary --report "$directory/route-repair.csv" 2>&1

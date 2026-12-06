@@ -80,6 +80,14 @@ int main() {
         check(exact.bestOrder.size() == instance.missions.size());
         prunedSomewhere += exact.pruned + exact.duplicates;
         if (exact.bestScore > exact.baselineScore + 1e-9) ++strictlyBetterThanGreedy;
+        // Civilization objective: the weaker bound plus dominance must still
+        // return the optimum of plain enumeration under that objective.
+        ExactOptions civ; civ.civilizationObjective = true;
+        ExactOptions civAll = civ; civAll.prune = false;
+        const auto civExact = planExact(instance.galaxy, instance.fleet, instance.missions, horizon, civ);
+        const auto civBrute = planExact(instance.galaxy, instance.fleet, instance.missions, horizon, civAll);
+        check(civExact.optimal && std::abs(civExact.bestScore - civBrute.bestScore) < 1e-9);
+        check(civExact.leaves <= civBrute.leaves);
         HybridOptions options; options.evaluations = 60; options.milliseconds = 10000; options.seed = seed;
         const auto annealed = planHybrid(instance.galaxy, instance.fleet, instance.missions, horizon, options);
         check(annealed.bestScore <= exact.bestScore + 1e-9);
@@ -94,6 +102,6 @@ int main() {
     try { (void)planExact(instance.galaxy, instance.fleet, randomInstance(1, 13).missions, 40); }
     catch (const std::invalid_argument&) { rejected = true; }
     check(rejected);
-    std::cout << "Exact planner checks passed: B&B equals exhaustive search on 12 instances, "
+    std::cout << "Exact planner checks passed: B&B equals exhaustive search on 12 instances (both objectives), "
               << strictlyBetterThanGreedy << " beat greedy, " << prunedSomewhere << " prefixes cut by bound or dominance\n";
 }

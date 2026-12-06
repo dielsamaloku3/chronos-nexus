@@ -22,7 +22,9 @@ inline SupplyResponse planResourceResponse(
     const Galaxy& snapshot, Id target, ResourceType resource, double now,
     double horizonHours, Id newMissionId, const std::vector<Spacecraft>& freeShips,
     const std::vector<CommittedDelivery>& pending,
-    const std::vector<const ScheduledMission*>& capacityReservations,
+    // Route capacity left after every committed reservation. The trials use
+    // it as shared capacity and restore it, so it is unchanged on return.
+    std::unordered_map<Id, double>& remainingCapacity,
     const MissionRouteProfiles& profiles = {},
     const std::function<void(Id)>& refreshStock = {}) {
     // refreshStock(planet), when given, brings that planet's stock of
@@ -100,18 +102,12 @@ inline SupplyResponse planResourceResponse(
             return donors.size() >= kDonors;
         });
     double bestAmount = 0, bestCost = std::numeric_limits<double>::infinity();
-    // Reserve the committed cargo once; every donor trial reuses the map.
-    std::unordered_map<Id, double> capacity;
-    if (!donors.empty())
-        for (const auto* assignment : capacityReservations)
-            detail::reserveRouteCapacity(snapshot, capacity, assignment->cargoRouteIds,
-                                         assignment->cargoAmount);
     for (const Id donor : donors) {
         const double amount = offer(donor);
         Mission proposal{newMissionId,donor,target,resource,amount,deadline,
             destination->strategicImportance,destination->strategicImportance,0};
         auto trial = scheduleMissionsGreedy(snapshot, freeShips, {proposal},now,
-            profiles,{},false,true,nullptr,kShips,false,true,&capacity);
+            profiles,{},false,true,nullptr,kShips,false,true,&remainingCapacity);
         response.candidates += trial.candidateAssignmentsChecked;
         response.nodes += trial.routeNodesExplored;
         if (trial.assignments.empty()) continue;

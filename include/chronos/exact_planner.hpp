@@ -1,4 +1,5 @@
 #pragma once
+#include "chronos/civilization_score.hpp"
 #include "chronos/hybrid_planner.hpp"
 #include <chrono>
 #include <cstring>
@@ -34,6 +35,16 @@ namespace chronos {
 // plain enumeration of every order.
 // A prefix whose UB is not above the incumbent is pruned.
 //
+// Civilization objective (civilizationObjective): the plan is scored by the
+// full civilization quality Q = 30S + 25R + 10E + 10C + 10X + 15J - penalties.
+// Survival, security, economy, science and expansion can change in either
+// direction as missions are added (population growth raises demand), so the
+// bound takes their maximum 1 and keeps only what is certain: the lost mission
+// utility in J and the transport, fuel and risk penalties already incurred:
+//   UB = 30 + 25 + 10 + 10 + 10 + 15 * (W - lostWeight)/W - prefix penalties.
+// This bound is weaker; dominance below, which is exact for any objective,
+// does most of the pruning.
+//
 // Dominance (memoization): the decoder's state after a prefix (ship positions
 // and times, route capacity, stock ledger) is determined by the assignments
 // it made. Two prefixes over the same mission set with the same assignments
@@ -58,6 +69,7 @@ struct ExactOptions {
     // the decoder still treats missions strictly in order.
     bool stockAware{};
     bool weightedNearby{};
+    bool civilizationObjective{}; // Score by full civilization quality instead of the operational score.
 };
 struct ExactResult {
     MissionSchedule schedule;
@@ -96,8 +108,15 @@ inline ExactResult planExact(const Galaxy& galaxy, const std::vector<Spacecraft>
         totalCargo += pool[i].cargoAmount;
     }
     const double scale = std::max(1.0, totalCargo);
+    auto bounded = [](double value, double reference) { return value == 0 ? 0.0 : 1.0 / (1.0 + reference / value); };
     auto upperBound = [&](double lostWeight, double lostCargo, const DeliveryResults& partial,
                           double restCargo) {
+        if (options.civilizationObjective) {
+            const double utility = totalWeight == 0 ? 1.0 : (totalWeight - lostWeight) / totalWeight;
+            return 30.0 + 25.0 + 10.0 + 10.0 + 10.0 + 15.0 * utility
+                - 2 * bounded(partial.transportationCost, scale) - 2 * bounded(partial.fuelConsumed, scale)
+                - 2 * bounded(partial.accumulatedRisk, 1.0);
+        }
         const double mission = totalWeight == 0 ? 1.0 : (totalWeight - lostWeight) / totalWeight;
         const double cargo = totalCargo == 0 ? 1.0 : std::clamp((totalCargo - lostCargo) / scale, 0.0, 1.0);
         const double unavoidable = std::max(0.0, partial.unmetConsumption - restCargo);
@@ -111,7 +130,9 @@ inline ExactResult planExact(const Galaxy& galaxy, const std::vector<Spacecraft>
             options.stockAware, options.weightedNearby);
         const auto execution = executeDeliveries(galaxy, missions, schedule, &fleet, {}, horizon, {}, construction);
         ++result.leaves;
-        return std::pair{evaluatePlan(missions, execution).score, std::move(schedule)};
+        const double score = options.civilizationObjective
+            ? scoreCivilization(galaxy, missions, execution).quality : evaluatePlan(missions, execution).score;
+        return std::pair{score, std::move(schedule)};
     };
     auto keep = [&](const std::vector<Mission>& order, double score, MissionSchedule schedule) {
         result.bestScore = score;
@@ -123,6 +144,12 @@ inline ExactResult planExact(const Galaxy& galaxy, const std::vector<Spacecraft>
         auto [score, schedule] = evaluate(pool);
         result.baselineScore = score;
         keep(pool, score, std::move(schedule));
+    }
+    if (n == 0) { // The empty order is the only one: already evaluated.
+        result.nodes = 1;
+        result.optimal = true;
+        result.milliseconds = elapsed();
+        return result;
     }
     // Exact fingerprint of a decoded prefix: mission set + every assignment.
     std::unordered_set<std::string> seenStates;

@@ -296,3 +296,14 @@ initial shortage donor search. `disabled` means no forecast option was supplied;
 `complete` means no shared cap stopped it (nearby-donor pruning still applies);
 `nodes`, `candidates`, `time` identify exhaustion. These counters are separate
 from scheduler and reactive-repair counters.
+
+### Competition score columns
+
+The report ends with `competition_score`, `score_alpha`, `score_beta`,
+`score_gamma`, `score_delta` and `operational_cost_index`. With
+`--score-weights A,B,G,D` the score is `A*Q - B*T - G*M - D*R`: Q is
+`civilization_quality`, T the total run time in seconds, M the peak resident
+memory in MiB and R `operational_cost_index` (0-100, the mean of the bounded
+transport-cost, fuel and risk terms). The default weights `1,0,0,0` give
+`competition_score = civilization_quality`. Weights must be four finite
+nonnegative numbers.

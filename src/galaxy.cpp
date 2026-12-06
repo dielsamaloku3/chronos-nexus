@@ -258,12 +258,16 @@ RouteSearchResult Galaxy::shortestRoute(
         for (const Edge& edge : out_[current]) {
             const Route& route = routeStore_[edge.route];
             if (!route.available) continue;
-            const double routeCapacity = capacityOf(route, remainingCapacity);
-            if (!std::isfinite(routeCapacity) ||
-                routeCapacity + 1e-10 < requiredCapacity) continue;
             const double weight = edgeCost(route, weights);
             if (!std::isfinite(weight) || weight < 0.0) continue;
             const double candidate = here + weight;
+            // Cheap test first: an edge that cannot improve its endpoint is
+            // skipped before the residual-capacity hash lookup (same result,
+            // since a skipped edge changes nothing either way).
+            if (state.seen(edge.other) && !(candidate < cost[edge.other])) continue;
+            const double routeCapacity = capacityOf(route, remainingCapacity);
+            if (!std::isfinite(routeCapacity) ||
+                routeCapacity + 1e-10 < requiredCapacity) continue;
             const bool fresh = state.touch(edge.other);
             if (fresh) h[edge.other] = bound(edge.other);
             if (fresh || candidate < cost[edge.other]) {

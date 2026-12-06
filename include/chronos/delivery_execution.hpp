@@ -6,6 +6,8 @@
 #include "chronos/urgent_replanning.hpp"
 #include "chronos/world_event.hpp"
 #include <chrono>
+#include <map>
+#include <set>
 #include <unordered_set>
 
 namespace chronos {
@@ -191,6 +193,23 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     struct ResponseTarget { Id planet; ResourceType resource; };
     std::vector<ResponseTarget> responseTargets;
     std::unordered_set<Id> assigned;
+    // Incremental bookkeeping for event handling, kept in step with `journeys`
+    // so a repair or response does not rescan every journey (O(journeys) per
+    // event dominated large reactive runs):
+    //  - liveCapacity: route capacity left after every journey that still
+    //    holds its reservation (unfinished, or finished after pickup: capacity
+    //    is a whole-window budget). Routes are looked up without their
+    //    availability; the scheduler rejects unavailable routes anyway.
+    //  - activeByShip / activeByResource: unfinished journeys per ship and per
+    //    cargo type (std::set keeps them sorted by mission ID).
+    const bool trackLive=responseOptions.enabled || mutableGalaxy.has_value();
+    std::unordered_map<Id,double> liveCapacity;
+    std::unordered_map<Id,std::set<Id>> activeByShip;
+    std::map<ResourceType,std::set<Id>> activeByResource;
+    auto adjustCapacity=[&](const ScheduledMission& a,double sign) {
+        for(const Id routeId:a.cargoRouteIds) if(const Route* route=galaxy.findRoute(routeId))
+            liveCapacity.try_emplace(routeId,route->capacity).first->second-=sign*a.cargoAmount;
+    };
     auto addAssignment = [&](const ScheduledMission& assignment) {
         if (!byId.contains(assignment.missionId) ||
             !assigned.insert(assignment.missionId).second ||
@@ -250,6 +269,11 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             events.push_back({assignment.departure, assignment.missionId, Stage::Departure, journey.order});
         }
         journeys.emplace(assignment.missionId, journey);
+        if(trackLive) {
+            adjustCapacity(assignment,1);
+            activeByShip[assignment.spacecraftId].insert(assignment.missionId);
+            activeByResource[byId.at(assignment.missionId).cargoType].insert(assignment.missionId);
+        }
         if(!routeEvents.empty()) routeIndex.registerPlan(galaxy,assignment);
         events.push_back({pickup, assignment.missionId, Stage::Pickup, journey.order});
         events.push_back({assignment.arrival, assignment.missionId, Stage::Arrival, journey.order});
@@ -370,6 +394,32 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     std::unordered_set<Id> started;
     std::unordered_map<Id, Id> busy;
     std::unordered_map<Id,std::unordered_map<ResourceType,ResourceStock>> quarantined;
+    auto deactivate=[&](Id id,const ScheduledMission& a) {
+        activeByShip[a.spacecraftId].erase(id);
+        activeByResource[byId.at(id).cargoType].erase(id);
+    };
+    // Every mission end goes through here so the bookkeeping stays exact.
+    auto finish=[&](Id id) {
+        if(!finishedMissions.insert(id).second || !trackLive) return;
+        const auto journey=journeys.find(id);
+        if(journey==journeys.end()) return;
+        deactivate(id,journey->second.assignment);
+        if(!pickedUp.contains(id)) adjustCapacity(journey->second.assignment,-1);
+    };
+    // Drops a plan that is being replaced.
+    auto dropPlan=[&](Id id) {
+        const auto journey=journeys.find(id);
+        if(trackLive && journey!=journeys.end()) {
+            const bool finished=finishedMissions.contains(id);
+            if(!finished) deactivate(id,journey->second.assignment);
+            if(!finished || pickedUp.contains(id)) adjustCapacity(journey->second.assignment,-1);
+        }
+        routeIndex.removePlan(id); journeys.erase(id); assigned.erase(id);
+    };
+    auto shipCommitted=[&](Id ship) {
+        const auto found=activeByShip.find(ship);
+        return found!=activeByShip.end() && !found->second.empty();
+    };
     // Repairs schedule without the stock ledger, so they read only the stock of
     // the missions they replan: refresh just those entries.
     auto syncSnapshot=[&](double now,const std::vector<Mission>& missions)->const Galaxy& {
@@ -388,31 +438,24 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
     constexpr std::size_t kRepairAllShips=64, kRepairShips=8;
     auto repairWorld=[&](const std::vector<Id>& invalid,std::vector<Mission> added,double now) {
         const auto begin=std::chrono::steady_clock::now();
-        const std::unordered_set<Id> invalidSet(invalid.begin(),invalid.end());
-        // Route capacity already committed, built in place (no assignment copies).
-        std::unordered_map<Id,double> retained;
-        std::unordered_set<Id> committed;
-        for(const auto& [id,journey]:journeys) if(!invalidSet.contains(id)) {
-            if(!finishedMissions.contains(id) || pickedUp.contains(id))
-                detail::reserveRouteCapacity(galaxy,retained,journey.assignment.cargoRouteIds,journey.assignment.cargoAmount);
-            if(!finishedMissions.contains(id)) committed.insert(journey.assignment.spacecraftId);
-        }
+        // Dropping the invalid plans first leaves liveCapacity and activeByShip
+        // describing exactly the retained commitments.
         for(auto id:invalid) {
-            added.push_back(byId.at(id)); routeIndex.removePlan(id); journeys.erase(id); assigned.erase(id);
+            added.push_back(byId.at(id)); dropPlan(id);
         }
         result.invalidatedPlans+=invalid.size();
         if(added.empty()) return;
         ++result.repairAttempts;
         const Galaxy& snapshot=syncSnapshot(now,added);
         std::vector<Spacecraft> free;
-        for(const auto& [id,ship]:result.spacecraft) if(!ship.destroyed && !busy.contains(id) && !committed.contains(id)) free.push_back(ship);
+        for(const auto& [id,ship]:result.spacecraft) if(!ship.destroyed && !busy.contains(id) && !shipCommitted(id)) free.push_back(ship);
         std::sort(free.begin(),free.end(),[](const auto& a,const auto& b){return a.id<b.id;});
         for(auto& mission:added) mission.deadline=std::min(mission.deadline,endTime);
-        const auto repair=repairUrgentMissions(snapshot,free,added,now,added.size(),{},{},free.size()>kRepairAllShips?kRepairShips:0,&retained);
+        const auto repair=repairUrgentMissions(snapshot,free,added,now,added.size(),{},{},free.size()>kRepairAllShips?kRepairShips:0,&liveCapacity);
         result.repairNodes+=repair.schedule.routeNodesExplored;
         result.repairCandidates+=repair.schedule.candidateAssignmentsChecked;
         for(auto id:repair.schedule.unscheduledMissionIds) {
-            ++result.failed; finishedMissions.insert(id); result.failureReasons[id]="World-event mission cannot be scheduled";
+            ++result.failed; finish(id); result.failureReasons[id]="World-event mission cannot be scheduled";
         }
         for(const auto& assignment:repair.schedule.assignments) {result.repairedAssignments.push_back(assignment); addAssignment(assignment);}
         for(const auto& event:events) queue.push(event);
@@ -500,10 +543,13 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                     ship.destroyed=change.change==ShipChange::Destroy;
                     ship.availableAt=ship.destroyed?endTime+1:change.until;
                     std::vector<Id> invalid;
-                    for(const auto& [id,journey]:journeys) if(journey.assignment.spacecraftId==change.ship && !finishedMissions.contains(id)) {
+                    const auto active=activeByShip.find(change.ship);
+                    const std::vector<Id> onShip=active==activeByShip.end() ? std::vector<Id>{}
+                        : std::vector<Id>(active->second.begin(),active->second.end());
+                    for(const Id id:onShip) {
                         if(started.contains(id)) {
                             if(loaded.erase(id)) result.waste+=byId.at(id).cargoAmount;
-                            started.erase(id); busy.erase(change.ship); finishedMissions.insert(id);
+                            started.erase(id); busy.erase(change.ship); finish(id);
                             ++result.failed; result.failureReasons[id]="Spacecraft failed during mission";
                         } else invalid.push_back(id);
                     }
@@ -527,22 +573,20 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 if(!added) it->second=std::min(it->second,a.departure);
             }
             std::vector<Id> invalid;
-            // Route capacity already committed, built in place (no assignment copies).
-            std::unordered_map<Id,double> retained;
-            std::unordered_set<Id> committed;
-            // No pending plan uses the changed route: nothing to invalidate, so
-            // skip the O(journeys) pass.
-            if(!affectedShips.empty() || responseOptions.fullReplan) for(const auto& [id,journey]:journeys) {
-                const auto& a=journey.assignment;
+            // Only the affected ships' plans are visited (all pending plans
+            // for the full-replan baseline).
+            auto consider=[&](Id id) {
+                if(started.contains(id) || finishedMissions.contains(id)) return;
+                const auto& a=journeys.at(id).assignment;
                 const auto affected=affectedShips.find(a.spacecraftId);
-                const bool pending=!started.contains(id) && !finishedMissions.contains(id);
-                if(pending && (responseOptions.fullReplan ||
-                    (affected!=affectedShips.end() && a.departure>=affected->second))) invalid.push_back(id);
-                else {
-                    if(pending || pickedUp.contains(id) || started.contains(id))
-                        detail::reserveRouteCapacity(galaxy,retained,a.cargoRouteIds,a.cargoAmount);
-                    if(pending || started.contains(id)) committed.insert(a.spacecraftId);
-                }
+                if(responseOptions.fullReplan || (affected!=affectedShips.end() && a.departure>=affected->second))
+                    invalid.push_back(id);
+            };
+            if(responseOptions.fullReplan) {
+                for(const auto& [ship,ids]:activeByShip) for(const Id id:ids) consider(id);
+            } else for(const auto& [ship,from]:affectedShips) {
+                const auto active=activeByShip.find(ship);
+                if(active!=activeByShip.end()) for(const Id id:active->second) consider(id);
             }
             std::sort(invalid.begin(),invalid.end());
             result.invalidatedPlans+=invalid.size();
@@ -551,12 +595,12 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 for(auto id:invalid) {
                     auto mission=byId.at(id); mission.deadline=std::min(mission.deadline,endTime);
                     affected.push_back(mission);
-                    routeIndex.removePlan(id); journeys.erase(id); assigned.erase(id);
+                    dropPlan(id);
                 }
                 const Galaxy& snapshot=syncSnapshot(event.time,affected);
                 std::vector<Spacecraft> freeShips;
                 for(const auto& [id,ship]:result.spacecraft)
-                    if(!ship.destroyed && !busy.contains(id) && !committed.contains(id)) freeShips.push_back(ship);
+                    if(!ship.destroyed && !busy.contains(id) && !shipCommitted(id)) freeShips.push_back(ship);
                 // The full baseline replans every pending plan, so a ship now in
                 // flight joins too, from its current destination once it
                 // arrives (fuel for the rest of its leg already deducted).
@@ -571,11 +615,11 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                     if(future.fuel>=0) freeShips.push_back(future);
                 }
                 std::sort(freeShips.begin(),freeShips.end(),[](const auto& a,const auto& b){return a.id<b.id;});
-                const auto repair=repairUrgentMissions(snapshot,freeShips,affected,event.time,affected.size(),{},{},freeShips.size()>kRepairAllShips?kRepairShips:0,&retained);
+                const auto repair=repairUrgentMissions(snapshot,freeShips,affected,event.time,affected.size(),{},{},freeShips.size()>kRepairAllShips?kRepairShips:0,&liveCapacity);
                 result.repairNodes+=repair.schedule.routeNodesExplored;
                 result.repairCandidates+=repair.schedule.candidateAssignmentsChecked;
                 for(auto id:repair.schedule.unscheduledMissionIds) {
-                    ++result.failed; finishedMissions.insert(id);
+                    ++result.failed; finish(id);
                     result.failureReasons[id]="No feasible route-event repair";
                 }
                 for(const auto& assignment:repair.schedule.assignments) {
@@ -668,31 +712,16 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 advanceStock(planet,change.resource,event.time);
                 planningSnapshot->setResourceStock(planet,change.resource,stock->second);
             };
+            // The response reads only unfinished commitments of the changed
+            // resource (sorted by mission ID); route capacity comes from the
+            // incremental liveCapacity map.
             std::vector<CommittedDelivery> pending;
-            std::vector<const ScheduledMission*> reservations;
-            std::unordered_set<Id> committedShips;
-            for (const auto& [missionId, plan] : journeys) {
-                if (!finishedMissions.contains(missionId)) {
-                    // The response reads only commitments of the changed resource.
-                    const auto& mission=byId.at(missionId);
-                    if (mission.cargoType == change.resource)
-                        pending.push_back({mission,plan.assignment,pickedUp.contains(missionId)});
-                    committedShips.insert(plan.assignment.spacecraftId);
-                }
-                // Capacity is a whole-window budget. Completed cargo retains its use.
-                if (!finishedMissions.contains(missionId) || pickedUp.contains(missionId))
-                    reservations.push_back(&plan.assignment);
-            }
-            std::sort(pending.begin(),pending.end(),[](const auto& a,const auto& b) {
-                return a.mission.id < b.mission.id;
-            });
-            std::sort(reservations.begin(),reservations.end(),[](const auto& a,const auto& b) {
-                return a->missionId < b->missionId;
-            });
+            for (const Id missionId : activeByResource[change.resource])
+                pending.push_back({byId.at(missionId),journeys.at(missionId).assignment,pickedUp.contains(missionId)});
             std::vector<Spacecraft> freeShips;
             for (const auto& initial : *fleet) {
                 const auto& ship = result.spacecraft.at(initial.id);
-                if (!ship.destroyed && !committedShips.contains(ship.id) && !busy.contains(ship.id) &&
+                if (!ship.destroyed && !shipCommitted(ship.id) && !busy.contains(ship.id) &&
                     ship.availableAt <= event.time) freeShips.push_back(ship);
             }
             while (reservedMissionIds.contains(nextMissionId)) {
@@ -703,7 +732,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             const auto response = planResourceResponse(*planningSnapshot,change.planet,
                 change.resource,event.time,
                 std::min(responseOptions.horizonDays*24,endTime-event.time),
-                nextMissionId,freeShips,pending,reservations,responseOptions.profiles,refreshStock);
+                nextMissionId,freeShips,pending,liveCapacity,responseOptions.profiles,refreshStock);
             result.responseNodes += response.nodes;
             result.responseCandidates += response.candidates;
             if (response.mission) {
@@ -753,7 +782,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 if (!galaxy.findRoute(routeId)->available) reason = "Route unavailable";
             if (!reason.empty()) {
                 ++result.failed;
-                finishedMissions.insert(event.id);
+                finish(event.id);
                 result.failureReasons.emplace(event.id, reason);
                 continue;
             }
@@ -774,7 +803,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             if (stock != source.end()) advanceStock(mission.origin, mission.cargoType, event.time);
             if (stock == source.end() || quarantined[mission.origin].contains(mission.cargoType) || stock->second.stored < mission.cargoAmount) {
                 ++result.failed;
-                finishedMissions.insert(event.id);
+                finish(event.id);
                 result.failureReasons.emplace(event.id, "Insufficient source stock");
                 if (ship) { busy.erase(ship->id); started.erase(event.id); }
                 continue;
@@ -788,7 +817,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
             loaded.insert(event.id);
             pickedUp.insert(event.id);
         } else if (loaded.erase(event.id)) {
-            finishedMissions.insert(event.id);
+            finish(event.id);
             if (ship) {
                 ship->location = mission.destination;
                 ship->availableAt = event.time;
@@ -801,7 +830,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 result.failureReasons.emplace(event.id, "Destination resource storage missing");
                 result.waste += mission.cargoAmount;
                 ++result.failed;
-                finishedMissions.insert(event.id);
+                finish(event.id);
                 continue;
             }
             advanceStock(mission.destination, mission.cargoType, event.time);
@@ -815,7 +844,7 @@ inline DeliveryResults executeDeliveries(const Galaxy& originalGalaxy,
                 result.completedMissionIds.push_back(mission.id);
             } else {
                 ++result.failed;
-                finishedMissions.insert(event.id);
+                finish(event.id);
                 result.failureReasons.emplace(event.id,
                     accepted < mission.cargoAmount ? "Destination storage overflow" : "Deadline missed");
             }
