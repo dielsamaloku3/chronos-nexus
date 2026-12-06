@@ -4,8 +4,21 @@ Chronos Nexus është një projekt në C++20 për lëndën **Dizajni dhe Analiza
 
 Ky README është raporti teknik. Formati i saktë i të dhënave është te [Formati i hyrjes dhe daljes](docs/INPUT_FORMAT.md) (anglisht), lidhja me temat e lëndës te [Course alignment](COURSE_ALIGNMENT.md), dhe matjet e papërpunuara te [docs/experiments](docs/experiments/README.md). Modeli përdor supozime të qarta thjeshtuese dhe nuk pretendon plan global optimal të qytetërimit.
 
+## Përmbledhja
+
+| Pyetja | Përgjigjja e shkurtër |
+|---|---|
+| Çka zgjidh? | Planifikon anije, rrugë dhe dërgesa resursesh për një qytetërim galaktik dhe e riparon planin kur ndodhin ngjarje (rrugë të bllokuara, anije të prishura, mungesa, koloni të reja). |
+| Si e mat suksesin? | Me funksionin e qytetërimit `Q = 30S + 25R + 10E + 10C + 10X + 15J − penalitete` (mbijetesa, resurset, energjia, kolonitë, zgjerimi, teknologjia), plus koha dhe memoria te `civilization_score` dhe `Score = αQ − βT − γM − δR` për gara. Peshat janë të arsyetuara me analizë ndjeshmërie. |
+| Cilat algoritme? | Dijkstra, A* me pika referimi, kërkim Pareto, greedy i peshuar me Dijkstra të kundërt, rrjedhë me kosto minimale, DP (knapsack) dhe përafrim për infrastrukturën, Branch and Bound ekzakt, hill climbing, kalitje e simuluar, algoritëm gjenetik. |
+| Si zgjedh? | `--planner auto`: B&B ekzakt deri në 8 misione, hibrid (kërkim lokal mbi renditjet e greedy) deri në 2,000 misione, greedy përtej kësaj ose kur koha s'mjafton. |
+| Sa i mirë është? | B&B jep optimumin e provuar (i verifikuar me enumerim të plotë deri n=8). Hibridi është gjithmonë ≥ greedy: +1.45 Q në Small, +0.20 në Medium. Kërkimi lokal gjen optimumin në 29–32 nga 35 instanca të vogla. |
+| Sa shpejt? | Extreme (100,000 lokacione, 1,500,000 rrugë, 20,000 anije, 100,000 misione): 12.6 s dhe 882 MiB (basic), 25.7 s dhe 1,578 MiB (përmbajtje e plotë), me 96,151 misione të kryera. Riparimi inkremental është 4–7.5 herë më i shpejtë se riplanifikimi i plotë, pa humbje cilësie. |
+| A është i besueshëm? | 19 grupe testesh plus teste integrimi në Linux dhe Windows (CI), test robustësie në galaktika të reja të gjeneruara, dhe çdo optimizim i performancës është kontrolluar të japë rezultate identike. |
+
 ## Përmbajtja
 
+- [Përmbledhja](#përmbledhja)
 - [Ndërtimi, testimi dhe ekzekutimi](#ndërtimi-testimi-dhe-ekzekutimi)
 - [Problemi formal dhe supozimet](#problemi-formal-dhe-supozimet)
 - [Arkitektura dhe strukturat e të dhënave](#arkitektura-dhe-strukturat-e-të-dhënave)
@@ -63,7 +76,9 @@ $env:Path='C:\msys64\ucrt64\bin;'+$env:Path
 ./build/chronos_nexus.exe --dataset ./examples/civilization --until-hours 48 --forecast-days 2 --react-to-events --construction-budget 20 --plan-output ./work/plan --report ./work/civilization.csv --summary
 ```
 
-Më 6 dhjetor 2026, pas ndryshimeve të fundit (A* me pika referimi, kërkimi Pareto, rrjedha për parashikimin me kosto të plotë transporti, afatet robuste, mbërritjet e hershme, Branch and Bound për të dy objektivat, riplanifikimi i plotë si bazë krahasimi, kalitja e simuluar, algoritmi gjenetik, evidenca inkrementale e ngjarjeve, tabelat e kostos së brinjëve, pikëzimi i garës dhe grafi me vargje të dendura), **të gjitha 19 suitat C++** dhe **4 skriptet e integrimit** kaluan me GCC 15.2 nën Windows PowerShell 5.1. Suita e mbikëqyrësit të buxhetit (`BudgetTest.ps1`) kontrollon citimin e argumenteve në PowerShell 7, prandaj kërkon `pwsh`; në PowerShell 5.1 `Build-And-Test.ps1` e raporton si të anashkaluar. Ajo kaloi në [validimin përfundimtar](docs/experiments/final-validation.md) më 26 nëntor 2026 dhe ekzekutohet në CI në Windows. `-SkipTests` ndërton vetëm aplikacionin.
+Më 6 dhjetor 2026, pas ndryshimeve të fundit (A* me pika referimi, kërkimi Pareto, rrjedha për parashikimin me kosto të plotë transporti, afatet robuste, mbërritjet e hershme, Branch and Bound për të dy objektivat, riplanifikimi i plotë si bazë krahasimi, kalitja e simuluar, algoritmi gjenetik, evidenca inkrementale e ngjarjeve, tabelat e kostos së brinjëve, pikëzimi i garës, grafi me vargje të dendura dhe ndarja e ekzekutuesit në funksione), **të gjitha 19 suitat C++** dhe **5 skriptet e integrimit** kaluan me GCC 15.2 nën Windows PowerShell 5.1. Suita e mbikëqyrësit të buxhetit (`BudgetTest.ps1`) kontrollon citimin e argumenteve në PowerShell 7, prandaj kërkon `pwsh`; në PowerShell 5.1 `Build-And-Test.ps1` e raporton si të anashkaluar. Ajo kaloi në [validimin përfundimtar](docs/experiments/final-validation.md) më 26 nëntor 2026 dhe ekzekutohet në CI në Windows. `-SkipTests` ndërton vetëm aplikacionin.
+
+**Robustësia në galaktika të reja.** `tests/Test-UnseenGalaxies.ps1` gjeneron 18 galaktika që programi nuk i ka parë kurrë, me farë që nuk përdoren në asnjë eksperiment ose akordim: katër topologjitë (unazë, rastësore, me qendra, e ndarë) × basic/full × dy farë në Small, plus dy galaktika Medium. Secila ekzekutohet me `--planner auto` dhe buxhet planifikimi 3 s. Testi kërkon që programi të mos dështojë, që planifikimi të mbetet brenda buxhetit, që Q dhe çdo komponent të jenë në kufijtë e tyre, që të simulohet i gjithë horizonti dhe që plani të shkruhet. Rezultati: 18/18 kaluan, Q nga 55.15 në 69.70, planifikimi më i gjatë 1.04 s.
 
 Jepet edhe një definicion CMake. Workflow-i i GitHub Actions (`.github/workflows/ci.yml`) ndërton me CMake dhe ekzekuton suitat C++ në Ubuntu, dhe `Build-And-Test.ps1` në Windows me PowerShell 7:
 
@@ -101,7 +116,7 @@ Problemi i plotë zbërthehet sepse rrugëzimi, caktimi, renditja dhe zhvillimi 
 | `mission_scheduler.hpp`, `hybrid_planner.hpp` | Caktimi i realizueshëm, kërkimi i anijeve të afërta dhe kërkimi lokal |
 | `shortage_missions.hpp`, `resource_response.hpp`, `urgent_replanning.hpp` | Parashikimet, furnizimi (rrjedhë me kosto minimale) dhe riparimi sipas urgjencës |
 | `development_planner.hpp`, `src/optimization.cpp` | Ndërtimi ekzakt/i përafërt dhe alokimi i pavarur me rrjedhë |
-| `delivery_execution.hpp`, headerat e ngjarjeve | Ekzekutimi i inventarit/flotës dhe reagimi dinamik |
+| `delivery_execution.hpp`, headerat e ngjarjeve | Ekzekutimi i inventarit/flotës dhe reagimi dinamik. Klasa `DeliveryExecutor` ndan simulimin në faza: validimi dhe përgatitja, një funksion për çdo lloj ngjarjeje (`onWorldChange`, `onNetworkChange`, `onResourceChange`, `onConstruction`, `onResponse`, `onDeparture`/`onPickup`/`onArrival`), evidenca e përbashkët (`advanceStock`, `finish`, `dropPlan`, `repairWorld`) dhe mbyllja (`settle`) |
 | `civilization_score.hpp`, `uncertainty.hpp`, `plan_export.hpp` | Pikëzimi i plotë, testet e robustësisë dhe eksporti i planit |
 | `dataset.hpp`, `src/main.cpp` | Hyrja e validuar dhe orkestrimi nga rreshti i komandës |
 | `tests`, `examples`, `tools`, `docs/experiments` | Testet e regresionit, demonstrimet dhe riprodhueshmëria |
@@ -414,7 +429,7 @@ Hibridi optimizon Q pa zhurmën e kohës së makinës. Pikëzimi përfundimtar p
 
 ## Analiza e kompleksitetit
 
-Le të jenë V/E/M/S/F lokacionet/brinjët/misionet/anijet/objektet, B buxheti i plotë i kufizuar, K kufiri i anijeve të afërta, H vlerësimet hibride, A augmentimet e rrjedhës, L elementet e rrugëve të ruajtura, N ngjarjet dhe `R<=7V` stoqet. Shënojmë `Dg=(V+E)log(V+E)`. Kufijtë supozojnë kërkim hash me kohë konstante të pritur (vetëm jashtë cikleve të brendshme të kërkimit, të cilat përdorin vargje).
+Le të jenë V/E/M/S/F lokacionet/brinjët/misionet/anijet/objektet, B buxheti i plotë i kufizuar, K kufiri i anijeve të afërta, H vlerësimet hibride, A augmentimet e rrjedhës, L elementet e rrugëve të ruajtura, N ngjarjet dhe `R<=7V` stoqet. Shënojmë `Dg=(V+E)log(V+E)`. J është numri i udhëtimeve të ekzekutuara dhe G madhësia e popullatës gjenetike. Kufijtë supozojnë kërkim hash me kohë konstante të pritur (vetëm jashtë cikleve të brendshme të kërkimit, të cilat përdorin vargje).
 
 | Komponenti | Rasti më i mirë ose shkurtorja | Koha në rastin më të keq | Hapësira shtesë |
 |---|---|---|---|
@@ -434,6 +449,9 @@ Le të jenë V/E/M/S/F lokacionet/brinjët/misionet/anijet/objektet, B buxheti i
 | Rrjedha me kosto minimale | Kërkesë zero `O(1)` pas ndërtimit | `O(A*V*E)` me SPFA | `O(V+E)` |
 | Riparimi i k punëve | Asnjë punë e prekur | `O(V log V+E+M+L)` plus `O(k*S*Dg)` | Gjendje dhe shtigje të prekura |
 | Hibridi / kalitja e simuluar | Një vlerësim bazë | H vlerësime planifikimi+ekzekutimi | Bazë plus `O(H*M)` renditje të ruajtura |
+| Algoritmi gjenetik (steady-state) | Një mision: një vlerësim | H vlerësime; turniri `O(1)`, kryqëzimi OX dhe mutacioni `O(M)` për fëmijë, pra `O(H*(S+M))` | Popullata `O(G*M)`, `G=clamp(H/4,4,16)` |
+| Tabelat e kostove të brinjëve | Pesha e përdorur më pak se 8 herë: pa tabelë | Ndërtimi `O(E)` për vektor peshash (maksimum 8); rifreskimi pas ndryshimit të një rruge `O(1)` për tabelë | `O(8E)` |
+| Regjistrimi inkremental i ngjarjeve | Ngjarje që s'prek asnjë punë: `O(log S)` | Për ngjarje: `O(a log a)` mbi `a` punët aktive të anijes/resursit të prekur, në vend të `O(J)` skanimit të të gjitha udhëtimeve | `O(J)` indekse anije→punë dhe resurs→punë |
 | Branch and Bound ekzakt | Kufiri krasit te rrënja: një vlerësim | `O(M! * M * S)`, S kostoja e një dekodimi; dominimi e ul shumë në praktikë | `O(M)` thellësi plus gjendjet e para `O(nyje * M)` |
 | Riplanifikimi pas një ngjarjeje rruge | Asnjë plan i prekur: `O(1)` pas indeksit | Inkrementale: `k` plane të prekura `O(k*S*Dg)`; e plotë: të gjitha planet në pritje `O(P*S*Dg)` | Planet e prekura |
 | U skenarë pasigurie | Një kopje grafi për mostër | U herë kopje, ekzekutim dhe riparim | Një skenar plus `O(U)` mostra |
@@ -537,6 +555,38 @@ Planifikuesi hibrid në katër datasete Small, 5 farë, 40 dhe 150 vlerësime. V
 
 Rezultati është i përzier dhe e raportojmë ashtu siç është. **GA ka mesataren më të mirë në 4 nga 8 kombinimet** (Small me 40 dhe 150 vlerësime, Small-full me 40, grafi me qendra me 150), por ka edhe shpërndarjen më të madhe mes farave dhe humbet në grafin rastësor. Prandaj `auto` nuk e zgjedh vetë: GA mbetet opsion i matur, jo parazgjedhje. Të tri metodat e përmirësojnë greedy-n në çdo farë (inkumbenti nuk zbret kurrë). Me 40 vlerësime janë praktikisht të barabarta. Me 150 vlerësime kalitja fiton në dy datasetet unazë (+0.24 në Small-full) dhe humbet në grafet rastësor dhe me qendra, ku kërkimi duket më i kufizuar nga struktura e grafit sesa nga optimumet lokale. Kalitja pranon 9–61 renditje më të këqija për ekzekutim; me më shumë vlerësime dhe temperatura të akorduara për çdo topologji rezultati mund të ndryshojë.
 
+### Hibridi kundër greedy: cilësia, koha, memoria, konvergjenca dhe gjendjet
+
+Specifikimi kërkon që hibridi të krahasohet me greedy në pesë masa. Eksperimenti (`--only hybrid`) i mat të pesta në Small, Medium dhe Large (basic): 40 vlerësime, 3 farë, pa ndalim nga koha (`--search-ms 600000`), me `--candidate-ships 4` mbi 200 misione si te `auto`. Vlerat janë mesatare mbi farat; "gjendje" janë nyjet e kërkimit të rrugëve (`states_explored`).
+
+| Madhësia | Metoda | Q mesatar | Fitimi mbi greedy | Q më i mirë | Të kryera | Koha e planifikimit (s) | Memoria maksimale (MiB) | Vlerësime | Gjendje të eksploruara |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Small (50 misione) | Greedy | 61.71 | — | 61.71 | 37 | 0.004 | 5.0 | 1 | 0.01 M |
+| | Hill climbing | 63.09 | +1.38 | 63.24 | 36 | 0.12 | 5.2 | 40 | 0.43 M |
+| | Kalitja | 63.13 | +1.42 | 63.17 | 36 | 0.15 | 5.3 | 40 | 0.43 M |
+| | GA | **63.16** | **+1.45** | **63.45** | 38 | 0.14 | 5.3 | 40 | 0.51 M |
+| Medium (500) | Greedy | 65.33 | — | 65.33 | 459 | 0.04 | 9.2 | 1 | 0.08 M |
+| | Hill climbing | **65.53** | **+0.20** | **65.63** | 466 | 2.01 | 10.0 | 40 | 3.17 M |
+| | Kalitja | 65.52 | +0.19 | 65.57 | 463 | 1.95 | 10.0 | 40 | 3.18 M |
+| | GA | 65.49 | +0.16 | 65.56 | 462 | 1.80 | 10.4 | 40 | 3.17 M |
+| Large (5,000) | Greedy | 65.67 | — | 65.67 | 4,569 | 0.72 | 47.2 | 1 | 0.83 M |
+| | Hill climbing | **65.71** | **+0.04** | **65.73** | 4,577 | 25.5 | 52.3 | 40 | 33.1 M |
+| | Kalitja | 65.68 | +0.01 | 65.69 | 4,573 | 24.6 | 52.2 | 40 | 33.1 M |
+| | GA | 65.68 | +0.01 | 65.70 | 4,570 | 24.7 | 56.1 | 40 | 33.0 M |
+
+![Konvergjenca e hibridit](docs/experiments/hybrid-convergence.svg)
+
+**Konvergjenca** (figura, farë 1): sa vlerësime duhen për 90% të fitimit përfundimtar. Small: GA 14, kalitja 26, hill climbing 37. Medium: kalitja 19, GA 23, hill climbing 32. Large: kalitja 10, hill climbing 35; GA nuk e kaloi greedy-n me farën 1. Hill climbing konvergjon gjithmonë më ngadalë, sepse pranon vetëm përmirësime dhe ngec më gjatë në pllaja.
+
+**Çka tregon.**
+
+1. **Cilësia.** Hibridi nuk është kurrë më i keq se greedy dhe fiton qartë në instanca të vogla (+2.3% në Small). Fitimi bie me madhësinë: 40 renditje janë një mostër shumë e vogël nga `M!` renditjet e 5,000 misioneve.
+2. **Koha.** Çdo vlerësim është një planifikim plus një ekzekutim i plotë, kështu që koha rritet afërsisht `H` herë. Large merr 25 s në vend të 0.7 s.
+3. **Memoria.** Shtesa është vetëm 4–19%: renditjet e ruajtura dhe, te GA, popullata (`O(G*M)`), që e bën GA-në më të rëndën.
+4. **Gjendjet.** Rriten afërsisht 40 herë, një dekodim për vlerësim, në përputhje me `O(H*S)` në tabelën e kompleksitetit.
+
+Kjo e arsyeton rregullin e `auto`: hibridi zgjidhet vetëm kur buxheti kohor e lejon (deri në 2,000 misione); në Large dhe Extreme mbetet greedy, sepse +0.04 Q nuk ia vlen 35 herë më shumë kohë.
+
 ### Ekzakt kundër heuristikave: Branch and Bound
 
 `tools/exact_benchmark.cpp` merr nën-instanca të Small: n misione të rastësishme (n = 4–10) dhe 2 anije të rastësishme (pak anije, që misionet të konkurrojnë), 5 farë për çdo n. Për çdo instancë krahason greedy-n, hill climbing, kalitjen e simuluar dhe algoritmin gjenetik (60 vlerësime secila) me optimumin e provuar të B&B, dhe deri në n=8 e verifikon B&B me enumerimin e plotë të `n!` renditjeve. Vlerat janë mesatare; "humbja" është Q i optimumit minus Q i metodës, në kllapa sa herë metoda e gjeti optimumin.
@@ -637,6 +687,8 @@ Të gjitha ndryshimet më poshtë i lënë rezultatet (misione të përfunduara/
 Një ndalim i hershëm ekzakt për kërkimin e kundërt (ndalo kur janë vendosur të gjitha lokacionet me anije të mundshme) u provua dhe u hoq: kursente më pak se 0.1% të punës dhe kushtonte rreth 90 ms në Large për shkak të skanimit të anijeve për çdo mision.
 
 ## Vlerësimi historik eksperimental
+
+> **Shënim.** Ky seksion përshkruan versione të mëparshme të projektit (metoda BFS, pikëzimi i vjetër) dhe mbahet vetëm për të treguar si u përmirësua, p.sh. Large nga 1,142 në 4,569 misione të kryera. Numrat aktualë janë te [Krahasimet e algoritmeve (versioni aktual)](#krahasimet-e-algoritmeve-versioni-aktual).
 
 [Protokolli](docs/experiments/final-methodology.md) regjistron kufij të barabartë kërkimi, metadatat e makinës, gjurmët SHA-256 të hyrjeve/burimit/ekzekutueshmit dhe matje sekuenciale. Të 65 ekzekutimet e planifikuara përfunduan: 24 përsëritje shkallëzimi, 36 raste topologji/farë/metodë në Small, tri metoda në rrjetin e vëzhguar dhe dy eksperimente pasigurie me 100 skenarë. Këto rezultate përdorin metodën e vjetër BFS dhe pikëzimin e mëhershëm; ato mbahen si dëshmi historike dhe nuk krahasohen numerikisht me tabelat e mësipërme.
 

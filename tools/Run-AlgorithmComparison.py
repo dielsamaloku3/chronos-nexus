@@ -213,6 +213,41 @@ def measure():
         write("weight-components.csv", rows)
         write("weight-sensitivity.csv", sensitivity(rows))
 
+    # 4c. Hybrid vs greedy on the five measures the specification names:
+    #     quality, runtime, memory, convergence and states explored. 40
+    #     evaluations, 3 seeds, K=4 candidate ships above 200 missions (as auto).
+    if wanted("hybrid"):
+        import shutil
+        rows, curves = [], []
+        methods = [("greedy", ["--planner", "greedy"]),
+                   ("hill-climbing", ["--planner", "hybrid", "--metaheuristic", "hill-climbing"]),
+                   ("annealing", ["--planner", "hybrid", "--metaheuristic", "annealing"]),
+                   ("genetic", ["--planner", "hybrid", "--metaheuristic", "genetic"])]
+        for size in ["Small", "Medium", "Large"]:
+            folder = dataset(size)
+            ships = [] if size == "Small" else ["--candidate-ships", "4"]
+            for method, args in methods:
+                for run_seed in ([1] if method == "greedy" else range(1, 4 if not QUICK else 2)):
+                    plan = RUNS / "hybrid-plan"
+                    shutil.rmtree(plan, ignore_errors=True)
+                    r = run(folder, ["--until-hours", "240", "--search-evaluations", "40", "--search-ms", "600000",
+                                     "--seed", str(run_seed), *ships, *args, "--plan-output", str(plan)], "hybrid")
+                    rows.append({"size": size, "method": method, "seed": run_seed,
+                                 "Q": r["civilization_quality"], "completed": r["completed"],
+                                 "planning_s": float(r["schedule_ms"]) / 1000,
+                                 "total_s": float(r["total_ms"]) / 1000,
+                                 "peak_mib": float(r["peak_memory_bytes"]) / 2**20,
+                                 "evaluations": r["candidate_solutions_evaluated"],
+                                 "states_explored": r["states_explored"],
+                                 "candidates": r["total_candidates"]})
+                    if run_seed == 1 and method != "greedy":
+                        with (plan / "convergence.csv").open(newline="", encoding="utf-8") as stream:
+                            for c in csv.DictReader(stream):
+                                curves.append({"size": size, "method": method, "evaluation": c["evaluation"],
+                                               "best_Q": c["best_score"]})
+        write("hybrid-vs-greedy.csv", rows)
+        write("hybrid-convergence.csv", curves)
+
     # 5. Scaling of the default pipeline, basic and full content.
     if wanted("scaling"):
         rows = []
@@ -381,7 +416,7 @@ def panel(x0, y0, w, h, title, ylabel, groups, series, kind="bar", log=False, lo
             points = " ".join(f"{x0 + left + slot * (g + 0.5):.1f},{y(v):.1f}" for g, v in enumerate(vs) if v is not None)
             out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2"/>')
             for g, v in enumerate(vs):
-                if v is not None:
+                if v is not None and len(vs) <= 20:  # Dense curves: line only, markers would overlap.
                     out.append(f'<circle cx="{x0 + left + slot * (g + 0.5):.1f}" cy="{y(v):.1f}" r="4" '
                                f'fill="{color}" stroke="white" stroke-width="2"/>')
     out.append(f'<line x1="{x0 + left}" x2="{x0 + left + pw}" y1="{y0 + top + ph}" y2="{y0 + top + ph}" stroke="{MUTED}"/>')
@@ -480,7 +515,25 @@ def plot():
 
 
 def plot_new():
-    """Figures of the re-planning, exact and worst-case experiments."""
+    """Figures of the re-planning, exact, worst-case and hybrid experiments."""
+    if (OUT / "hybrid-convergence.csv").exists():
+        curves = read("hybrid-convergence.csv")
+        sizes = list(dict.fromkeys(r["size"] for r in curves))
+        def curve(size, method):
+            values = {int(r["evaluation"]): float(r["best_Q"]) for r in curves
+                      if r["size"] == size and r["method"] == method}
+            return [values.get(e) for e in range(1, 41)]
+        panels = []
+        for size in sizes:
+            series = [(name, color, curve(size, method)) for name, color, method in
+                      [("HC", BLUE, "hill-climbing"), ("SA", ORANGE, "annealing"), ("GA", AQUA, "genetic")]]
+            values = [v for _, _, vs in series for v in vs if v is not None]
+            spread = max(values) - min(values)
+            panels.append(dict(title=f"{size}: Q i inkumbentit sipas vlerësimit", ylabel="Q", kind="line",
+                               groups=[str(e) if e == 1 or e % 10 == 0 else "" for e in range(1, 41)],
+                               lo=min(values) - 0.05 * spread, hi=max(values) + 0.05 * spread, series=series))
+        figure("hybrid-convergence.svg", panels, [("Hill climbing", BLUE), ("Simulated annealing", ORANGE),
+                                                  ("Algoritëm gjenetik", AQUA)], width_each=430)
     if (OUT / "replanning.csv").exists():
         rows = read("replanning.csv")
         sizes = list(dict.fromkeys(r["size"] for r in rows))

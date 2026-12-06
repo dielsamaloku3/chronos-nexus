@@ -28,6 +28,11 @@ arrivals; the route-search and metaheuristic rows do not depend on those changes
   justified by sensitivity: plans of greedy and the three metaheuristics on Small
   and Medium (basic and full) re-weighted under 14 weight sets; method ranking
   compared with Kendall agreement.
+- `hybrid-vs-greedy.csv`, `hybrid-convergence.csv`, `hybrid-convergence.svg`:
+  greedy vs the hybrid with hill climbing, annealing and the genetic algorithm
+  on Small, Medium and Large (basic), 40 evaluations, three seeds, measuring
+  quality, planning time, peak memory, states explored and convergence (best Q
+  after each evaluation, seed 1).
 - `scaling-current.csv`, `scaling-current.svg`: the default pipeline at every
   size, basic and full content (three repetitions; one for Extreme).
 - `exact-vs-heuristic.csv`, `exact-gap.svg`, `exact-search.svg`: exact Branch
