@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
           << "  --uncertainty-samples N --max-delay-fraction F --uncertainty-report FILE\n"
           << "  --plan-output DIRECTORY --report FILE --summary\n"
           << "  --route-search astar|dijkstra --robustness L (0..1) --pareto-labels N\n"
-          << "  --forecast-allocation flow|greedy --metaheuristic annealing|hill-climbing\n"
+          << "  --forecast-allocation flow|greedy --metaheuristic annealing|hill-climbing|genetic\n"
           << "  --replan incremental|full (route events: repair affected ships or all)\n"
           << "  --score-weights A,B,G,D (competition score A*Q - B*seconds - G*MiB - D*R)\n"
           << "Search time/memory limits are cooperative; use tools/Run-Budgeted.ps1\n"
@@ -193,8 +193,9 @@ int main(int argc, char** argv) {
                 }
                 else if (option == "--metaheuristic") {
                     const std::string value=argv[index];
-                    if(value!="annealing" && value!="hill-climbing") throw std::invalid_argument("Metaheuristic must be annealing or hill-climbing");
+                    if(value!="annealing" && value!="hill-climbing" && value!="genetic") throw std::invalid_argument("Metaheuristic must be annealing, hill-climbing or genetic");
                     hybridOptions.annealing=value=="annealing";
+                    hybridOptions.genetic=value=="genetic";
                 }
                 else if (option == "--candidate-ships") {
                     candidateShips=chronos::csv::integer(argv[index]);
@@ -353,7 +354,7 @@ int main(int argc, char** argv) {
                         hybridOptions.evaluations=std::min(hybridOptions.evaluations,affordable);
                         if(!seen.contains("--metaheuristic")) hybridOptions.annealing=hybridOptions.evaluations>=100;
                         why << ": hybrid with " << hybridOptions.evaluations << " evaluations, "
-                            << (hybridOptions.annealing ? "annealing" : "hill climbing");
+                            << (hybridOptions.genetic ? "genetic algorithm" : hybridOptions.annealing ? "annealing" : "hill climbing");
                     } else { planner="greedy"; why << ": greedy"; }
                     autoReason=why.str();
                 }

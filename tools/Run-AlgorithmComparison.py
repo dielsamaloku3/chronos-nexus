@@ -30,7 +30,7 @@ LAUNCHER = ["--until-hours", "240", "--planner", "auto", "--max-search-nodes", "
             "--max-candidates", "800000", "--planner-ms", "20000", "--search-ms", "5000",
             "--search-evaluations", "12"]
 FULL_EXTRA = ["--react-to-events", "--forecast-days", "5", "--construction-budget", "2000"]
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"  # Categorical slots 1-3 (validated default palette).
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"  # Categorical slots 1-4 (validated default palette).
 
 
 def dataset(size, content="basic", topology="ring", seed=42):
@@ -118,7 +118,7 @@ def measure():
                              "stress_worst_Q": r["uncertainty_worst"], "stress_stddev": r["uncertainty_stddev"]})
         write("robustness.csv", rows)
 
-    # 4. Metaheuristic: simulated annealing vs hill climbing, 5 seeds.
+    # 4. Metaheuristic: simulated annealing vs hill climbing vs genetic algorithm, 5 seeds.
     if wanted("meta"):
         rows = []
         cases = [("Small", "basic", "ring", 42), ("Small", "full", "ring", 42),
@@ -126,7 +126,7 @@ def measure():
         for size, content, topology, seed in cases:
             folder = dataset(size, content, topology, seed)
             for evaluations in ["40", "150"]:
-                for method in ["annealing", "hill-climbing"]:
+                for method in ["annealing", "hill-climbing", "genetic"]:
                     for run_seed in range(1, 6 if not QUICK else 2):
                         r = run(folder, ["--until-hours", "240", "--planner", "hybrid", "--search-evaluations",
                                          evaluations, "--search-ms", "120000", "--metaheuristic", method,
@@ -368,13 +368,15 @@ def plot():
     names = list(dict.fromkeys(r["dataset"] for r in meta))
     mean = lambda method, ev: [statistics.mean(float(r["gain"]) for r in meta if r["dataset"] == n and
                                                r["method"] == method and r["evaluations"] == ev) for n in names]
-    gains = [v for ev in ["40", "150"] for m in ["hill-climbing", "annealing"] for v in mean(m, ev)]
+    gains = [v for ev in ["40", "150"] for m in ["hill-climbing", "annealing", "genetic"] for v in mean(m, ev)]
     figure("metaheuristic.svg", [
         dict(title=f"{ev} vlerësime: fitimi mesatar i Q mbi greedy (5 farë)", ylabel="Fitimi i Q", groups=names,
              lo=min(0.0, min(gains)), hi=max(gains),
-             series=[("HC", BLUE, mean("hill-climbing", ev)), ("SA", ORANGE, mean("annealing", ev))])
+             series=[("HC", BLUE, mean("hill-climbing", ev)), ("SA", ORANGE, mean("annealing", ev)),
+                     ("GA", AQUA, mean("genetic", ev))])
         for ev in ["40", "150"]
-    ], [("Hill climbing", BLUE), ("Simulated annealing (kalitja e simuluar)", ORANGE)], width_each=520)
+    ], [("Hill climbing", BLUE), ("Simulated annealing (kalitja e simuluar)", ORANGE),
+        ("Algoritëm gjenetik", AQUA)], width_each=520)
 
     scale = read("scaling-current.csv")
     order = [s for s in ["Small", "Medium", "Large", "Extreme"] if any(r["size"] == s for r in scale)]
@@ -434,8 +436,9 @@ def plot_new():
         figure("exact-gap.svg", [
             dict(title="Largësia mesatare nga optimumi i B&B", ylabel="Humbja e Q", groups=groups, lo=0,
                  series=[("G", BLUE, mean("greedy", "gap")), ("HC", ORANGE, mean("hill", "gap")),
-                         ("SA", AQUA, mean("annealing", "gap"))]),
-        ], [("Greedy", BLUE), ("Hill climbing", ORANGE), ("Simulated annealing", AQUA)], width_each=640)
+                         ("SA", AQUA, mean("annealing", "gap")), ("GA", YELLOW, mean("genetic", "gap"))]),
+        ], [("Greedy", BLUE), ("Hill climbing", ORANGE), ("Simulated annealing", AQUA),
+            ("Algoritëm gjenetik", YELLOW)], width_each=640)
         figure("exact-search.svg", [
             dict(title="Renditje të plota të vlerësuara", ylabel="Renditje (shkallë log)", groups=groups, kind="line",
                  log=True, lo=min(leaves), hi=max(leaves),

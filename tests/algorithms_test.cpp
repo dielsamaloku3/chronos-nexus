@@ -53,6 +53,33 @@ Galaxy randomGalaxy(std::uint32_t seed, Id locations, int edges) {
 int main() {
     const RouteWeights w{.distance = 0.2, .fuel = 1.0, .time = 0.5, .risk = 2.0, .unreliability = 2.0};
 
+    // 0. Edge-cost tables (built after repeated use of one weight vector) give
+    //    the same paths as reading the routes, and follow blocks, restores,
+    //    route updates and new routes.
+    {
+        auto tabled = randomGalaxy(21, 120, 700);
+        auto reference = [&](const Galaxy& g, Id from, Id to) {
+            const auto found = g.shortestRoute(from, to, w);
+            return found.plan ? found.plan->weightedCost : -1.0;
+        };
+        for (int warm = 0; warm < 20; ++warm) (void)tabled.shortestRoute(1, 2 + warm, w);
+        std::mt19937 rng(5);
+        for (int round = 0; round < 30; ++round) {
+            const Id from = 1 + rng() % 120, to = 1 + rng() % 120;
+            auto fresh = tabled; // A copy keeps the table; compare with a table-free rebuild.
+            Galaxy rebuilt;
+            for (Id id = 1; id <= 120; ++id) check(rebuilt.addPlanet(*tabled.findPlanet(id)), "planet");
+            for (Id id = 1; id <= 1000; ++id) if (const auto* r = tabled.findRoute(id)) check(rebuilt.addRoute(*r), "route");
+            check(std::abs(reference(fresh, from, to) - reference(rebuilt, from, to)) < 1e-9, "edge-cost table path cost");
+            // Change the network: block or restore a route, make one dearer, add one.
+            const Id routeId = 1 + rng() % 600;
+            if (const auto* r = tabled.findRoute(routeId)) {
+                if (round % 3 == 0) check(tabled.setRouteAvailability(routeId, !r->available), "toggle");
+                else if (round % 3 == 1) { Route dearer = *r; dearer.distance *= 3; check(tabled.updateRoute(routeId, dearer), "update"); }
+                else check(tabled.addRoute(makeRoute(900 + round, from, to, 1, 1)), "new route");
+            }
+        }
+    }
     // 1. A* with either bound returns exactly Dijkstra's cost, and settles no
     //    more locations; landmark tables are rebuilt after a route gets cheaper.
     {
@@ -201,6 +228,21 @@ int main() {
         check(first.bestScore == second.bestScore && first.evaluations == second.evaluations,
               "seeded annealing is reproducible");
         check(first.worseAccepted > 0, "a hot walk accepts some worse orders");
+        // Genetic algorithm: same budget, never below the greedy baseline,
+        // nondecreasing incumbent, reproducible, and the population breeds.
+        HybridOptions genetic; genetic.evaluations = 40; genetic.milliseconds = 60000; genetic.genetic = true;
+        const auto ga = planHybrid(g, fleet, missions, 240, genetic);
+        const auto gaAgain = planHybrid(g, fleet, missions, 240, genetic);
+        check(ga.bestScore >= ga.baselineScore, "genetic never below baseline");
+        check(ga.evaluations <= genetic.evaluations && ga.evaluations > 4, "genetic respects the evaluation budget");
+        for (std::size_t i = 1; i < ga.convergence.size(); ++i)
+            check(ga.convergence[i] >= ga.convergence[i - 1], "genetic incumbent nondecreasing");
+        check(ga.bestScore == gaAgain.bestScore && ga.evaluations == gaAgain.evaluations &&
+              ga.generations == gaAgain.generations, "seeded genetic algorithm is reproducible");
+        check(ga.generations > 0 && ga.worseAccepted == 0, "genetic breeds children and never walks");
+        // A single mission has one order: only the baseline is evaluated.
+        const auto single = planHybrid(g, fleet, {missions.front()}, 240, genetic);
+        check(single.evaluations == 1, "genetic on one mission evaluates once");
     }
-    std::cout << "Algorithm checks passed: A* and landmarks, Pareto, robust deadlines, flow forecast, annealing\n";
+    std::cout << "Algorithm checks passed: A* and landmarks, Pareto, robust deadlines, flow forecast, annealing, genetic algorithm\n";
 }

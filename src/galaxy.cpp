@@ -162,6 +162,7 @@ bool Galaxy::setRouteAvailability(Id routeId, bool available) {
     if (route.available != available) {
         route.available = available;
         ++route.version;
+        refreshEdgeCost(it->second);
     }
     return true;
 }
@@ -230,6 +231,7 @@ RouteSearchResult Galaxy::shortestRoute(
     auto bound = [&](std::uint32_t planet) {
         return guided ? indexBound(planet, target, ratio, table) : 0.0;
     };
+    const double* costs = edgeCostTable(weights);
     struct QueueItem { double priority; double cost; std::uint32_t planet; };
     struct Greater { bool operator()(const QueueItem& a, const QueueItem& b) const {
         return a.priority > b.priority;
@@ -256,15 +258,22 @@ RouteSearchResult Galaxy::shortestRoute(
         ++result.nodesExplored;
         if (current == target) break;
         for (const Edge& edge : out_[current]) {
-            const Route& route = routeStore_[edge.route];
-            if (!route.available) continue;
-            const double weight = edgeCost(route, weights);
-            if (!std::isfinite(weight) || weight < 0.0) continue;
+            double weight;
+            if (costs) {
+                weight = costs[edge.route];
+                if (!(weight < kInfinity)) continue; // Unavailable or invalid.
+            } else {
+                const Route& route = routeStore_[edge.route];
+                if (!route.available) continue;
+                weight = edgeCost(route, weights);
+                if (!std::isfinite(weight) || weight < 0.0) continue;
+            }
             const double candidate = here + weight;
             // Cheap test first: an edge that cannot improve its endpoint is
-            // skipped before the residual-capacity hash lookup (same result,
-            // since a skipped edge changes nothing either way).
+            // skipped before the route record and the residual-capacity hash
+            // lookup are read (same result: a skipped edge changes nothing).
             if (state.seen(edge.other) && !(candidate < cost[edge.other])) continue;
+            const Route& route = routeStore_[edge.route];
             const double routeCapacity = capacityOf(route, remainingCapacity);
             if (!std::isfinite(routeCapacity) ||
                 routeCapacity + 1e-10 < requiredCapacity) continue;
@@ -308,6 +317,7 @@ void Galaxy::reverseSearch(std::uint32_t target, const RouteWeights& weights, do
         state.node[i] = Node{};
         return true;
     };
+    const double* costs = edgeCostTable(weights);
     struct QueueItem { double cost; std::uint32_t planet; };
     struct Greater { bool operator()(const QueueItem& a, const QueueItem& b) const {
         return a.cost > b.cost;
@@ -328,13 +338,24 @@ void Galaxy::reverseSearch(std::uint32_t target, const RouteWeights& weights, do
         const Node snapshot = here;
         if (onSettle(current, snapshot)) break;
         for (const Edge& edge : in_[current]) {
+            double weight;
+            if (costs) {
+                weight = costs[edge.route];
+                if (!(weight < kInfinity)) continue; // Unavailable or invalid.
+            } else {
+                const Route& route = routeStore_[edge.route];
+                if (!route.available) continue;
+                weight = edgeCost(route, weights);
+                if (!std::isfinite(weight) || weight < 0.0) continue;
+            }
+            const double candidate = cost + weight;
+            // A settled or no-better location is skipped before the route
+            // record is read (the update below would not happen anyway).
+            if (state.stamp[edge.other] == generation &&
+                (state.node[edge.other].settled || !(candidate < state.node[edge.other].cost))) continue;
             const Route& route = routeStore_[edge.route];
-            if (!route.available) continue;
-            const double weight = edgeCost(route, weights);
-            if (!std::isfinite(weight) || weight < 0.0) continue;
             const double hours = snapshot.hours + route.travelHours;
             if (hours > maxHours) continue; // Deadline pruning.
-            const double candidate = cost + weight;
             const bool fresh = touch(edge.other);
             Node& next = state.node[edge.other];
             if (fresh || (!next.settled && candidate < next.cost)) {
@@ -386,7 +407,40 @@ std::optional<RoutePlan> Galaxy::planToTarget(const ReverseRouteTree& tree, Id f
     return plan;
 }
 
+namespace {
+constexpr std::size_t kEdgeTableUses = 8, kEdgeTableWeights = 8;
+double tableCost(const Route& route, const RouteWeights& weights) {
+    if (!route.available) return kInfinity;
+    const double weight = edgeCost(route, weights);
+    return std::isfinite(weight) && weight >= 0.0 ? weight : kInfinity;
+}
+} // namespace
+
+const double* Galaxy::edgeCostTable(const RouteWeights& weights) const {
+    for (auto& table : edgeCosts_) {
+        if (!sameWeights(table.weights, weights)) continue;
+        if (table.cost.empty() && ++table.uses >= kEdgeTableUses) {
+            table.cost.resize(routeStore_.size());
+            for (std::size_t i = 0; i < routeStore_.size(); ++i) table.cost[i] = tableCost(routeStore_[i], weights);
+        }
+        return table.cost.empty() ? nullptr : table.cost.data();
+    }
+    // Only a few weight vectors are tracked: per-speed vectors of the
+    // all-ships variant would otherwise fill memory with one-off tables.
+    if (edgeCosts_.size() < kEdgeTableWeights) edgeCosts_.push_back({weights, 1, {}});
+    return nullptr;
+}
+
+void Galaxy::refreshEdgeCost(std::uint32_t index) {
+    for (auto& table : edgeCosts_) {
+        if (table.cost.empty()) continue;
+        if (table.cost.size() <= index) table.cost.resize(index + 1, kInfinity);
+        table.cost[index] = tableCost(routeStore_[index], table.weights);
+    }
+}
+
 void Galaxy::routeChanged(const Route* before, const Route& after) {
+    refreshEdgeCost(routeIndex_.at(after.id));
     lowerRatios(after);
     // Landmark distances stay lower bounds when a route gets dearer or becomes
     // unavailable (tables ignore availability). A cheaper or new route can

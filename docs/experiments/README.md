@@ -22,12 +22,12 @@ arrivals; the route-search and metaheuristic rows do not depend on those changes
   supply for forecast shortages.
 - `robustness.csv`, `robustness.svg`: expected vs worst-case deadline checks,
   each plan stress-tested in 20 scenarios with route delays.
-- `metaheuristic.csv`, `metaheuristic.svg`: simulated annealing vs hill climbing,
+- `metaheuristic.csv`, `metaheuristic.svg`: simulated annealing vs hill climbing vs genetic algorithm,
   four Small datasets, five seeds, 40 and 150 evaluations.
 - `scaling-current.csv`, `scaling-current.svg`: the default pipeline at every
   size, basic and full content (three repetitions; one for Extreme).
 - `exact-vs-heuristic.csv`, `exact-gap.svg`, `exact-search.svg`: exact Branch
-  and Bound vs greedy, hill climbing and annealing on 4-10 random missions of
+  and Bound vs greedy, hill climbing, annealing and the genetic algorithm on 4-10 random missions of
   Small with 2 ships (5 seeds per size), and B&B vs plain enumeration of all
   n! orders up to n = 8 (the tool fails if their optima differ).
 - `replanning.csv`, `replanning.svg`: incremental repair vs the full

@@ -150,6 +150,21 @@ private:
     const LandmarkTable& landmarkTable(const RouteWeights& weights) const;
     std::vector<double> allDistances(std::uint32_t root, const RouteWeights& weights, bool reverse) const;
     void routeChanged(const Route* before, const Route& after);
+    // Edge-cost tables: for a weight vector used by many searches, the cost of
+    // every route (infinity when unavailable) in one dense array by route
+    // index. The inner loops then read 8 bytes per edge instead of a whole
+    // Route record, and touch the record only for edges that improve a
+    // location. A table is built once a weight vector has been used by
+    // kEdgeTableUses searches (a one-off search does not pay O(routes)), and
+    // is kept up to date in place on every route change, block or restore.
+    struct EdgeCostTable {
+        RouteWeights weights;
+        std::size_t uses{};
+        std::vector<double> cost;
+    };
+    mutable std::vector<EdgeCostTable> edgeCosts_;
+    [[nodiscard]] const double* edgeCostTable(const RouteWeights& weights) const;
+    void refreshEdgeCost(std::uint32_t index);
     // Bound used inside searches: ratio and table resolved once per search.
     double indexBound(std::uint32_t from, std::uint32_t to, double ratio,
                       const LandmarkTable* table) const;

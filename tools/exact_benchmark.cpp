@@ -4,6 +4,7 @@
 //   greedy     earliest-deadline order (the baseline),
 //   hill       hill climbing over mission orders,
 //   annealing  simulated annealing over mission orders,
+//   genetic    genetic algorithm (OX crossover) over mission orders,
 //   bnb        exact Branch and Bound over the same order space,
 //   exhaustive plain enumeration of all n! orders (n <= MAX_EXHAUSTIVE),
 // and the optimality gap of each heuristic to the B&B optimum. The run fails
@@ -53,15 +54,17 @@ int main(int argc, char** argv) {
                         << exact.bestScore - score << ',' << ms << ',' << evaluated << ','
                         << (optimal ? 1 : 0) << ',' << pruned << ',' << duplicates << '\n';
                 };
-                for (const bool anneal : {false, true}) {
+                for (const int method : {0, 1, 2}) { // hill climbing, annealing, genetic
+                    const bool anneal = method == 1;
                     chronos::HybridOptions options;
                     options.evaluations = evaluations; options.milliseconds = 60'000;
-                    options.seed = seed; options.annealing = anneal;
+                    options.seed = seed; options.annealing = anneal; options.genetic = method == 2;
                     const auto started = Clock::now();
                     const auto heuristic = chronos::planHybrid(data.galaxy, ships, missions, horizon, options);
                     const double ms = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
-                    if (!anneal) row("greedy", heuristic.baselineScore, 0, 1, false, 0);
-                    row(anneal ? "annealing" : "hill", heuristic.bestScore, ms, heuristic.evaluations, false, 0);
+                    if (method == 0) row("greedy", heuristic.baselineScore, 0, 1, false, 0);
+                    row(method == 2 ? "genetic" : anneal ? "annealing" : "hill", heuristic.bestScore, ms,
+                        heuristic.evaluations, false, 0);
                 }
                 row("bnb", exact.bestScore, exact.milliseconds, exact.leaves, exact.optimal, exact.pruned, exact.duplicates);
                 if (n <= maxExhaustive) {
