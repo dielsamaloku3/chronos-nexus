@@ -9,7 +9,7 @@ Ky README është raporti teknik. Formati i saktë i të dhënave është te [Fo
 | Pyetja | Përgjigjja e shkurtër |
 |---|---|
 | Çka zgjidh? | Planifikon anije, rrugë dhe dërgesa resursesh për një qytetërim galaktik dhe e riparon planin kur ndodhin ngjarje (rrugë të bllokuara, anije të prishura, mungesa, koloni të reja). |
-| Si e mat suksesin? | Me funksionin e qytetërimit `Q = 30S + 25R + 10E + 10C + 10X + 15J − penalitete` (mbijetesa, resurset, energjia, kolonitë, zgjerimi, teknologjia), plus koha dhe memoria te `civilization_score` dhe `Score = αQ − βT − γM − δR` për gara. Peshat janë të arsyetuara me analizë ndjeshmërie. |
+| Si e mat suksesin? | Me funksionin e qytetërimit `Q = 30S + 25R + 10E + 10C + 10X + 15J − penalitete` (mbijetesa, siguria e resurseve, rritja ekonomike, progresi shkencor, zgjerimi territorial, suksesi i misioneve), plus koha dhe memoria te `civilization_score` dhe `Score = αQ − βT − γM − δR` për gara. Peshat janë të arsyetuara me analizë ndjeshmërie. |
 | Cilat algoritme? | Dijkstra, A* me pika referimi, kërkim Pareto, greedy i peshuar me Dijkstra të kundërt, rrjedhë me kosto minimale, DP (knapsack) dhe përafrim për infrastrukturën, Branch and Bound ekzakt, hill climbing, kalitje e simuluar, algoritëm gjenetik. |
 | Me çfarë të dhënash? | Galaktika sintetike Small → Extreme dhe rrjeti real i fluturimeve OpenFlights nga Kaggle: 3,330 aeroporte, 37,273 lidhje, distanca reale nga koordinatat, me 21,748 ndërprerje. |
 | Si zgjedh? | `--planner auto`: B&B ekzakt deri në 8 misione, hibrid (kërkim lokal mbi renditjet e greedy) deri në 2,000 misione, greedy përtej kësaj ose kur koha s'mjafton. |
