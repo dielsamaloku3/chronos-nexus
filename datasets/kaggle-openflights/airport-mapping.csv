@@ -1,101 +1,101 @@
-planet_id,openflights_airport_id,airport_code
-1,340,FRA
-2,1382,CDG
-3,580,AMS
-4,1701,IST
-5,3682,ATL
-6,3364,PEK
-7,3830,ORD
-8,346,MUC
-9,4029,DME
-10,3670,DFW
-11,2188,DXB
-12,507,LHR
-13,3550,IAH
-14,3751,DEN
-15,502,LGW
-16,1218,BCN
-17,3797,JFK
-18,1555,FCO
-19,1229,MAD
-20,548,STN
-21,3406,PVG
-22,3494,EWR
-23,3370,CAN
-24,3484,LAX
-25,345,DUS
-26,193,YYZ
-27,302,BRU
-28,478,MAN
-29,599,DUB
-30,2985,SVO
-31,3876,CLT
-32,1613,VIE
-33,1678,ZRH
-34,3576,MIA
-35,3645,DTW
-36,3877,LAS
-37,3077,HKG
-38,3930,ICN
-39,3858,MSP
-40,3998,PMI
-41,3316,SIN
-42,3714,IAD
-43,737,ARN
-44,3752,PHL
-45,609,CPH
-46,3885,BKK
-47,1386,ORY
-48,11051,DOH
-49,1230,AGP
-50,2948,LED
-51,3304,KUL
-52,351,TXL
-53,1524,MXP
-54,3395,CTU
-55,644,OSL
-56,3469,SFO
-57,2279,NRT
-58,3941,ATH
-59,2276,TPE
-60,3448,BOS
-61,1638,LIS
-62,3878,MCO
-63,2072,JED
-64,1665,GVA
-65,4317,SAW
-66,3533,FLL
-67,1212,ALC
-68,3093,DEL
-69,3382,KMG
-70,1587,PRG
-71,1824,MEX
-72,146,YUL
-73,344,CGN
-74,3577,SEA
-75,2564,GRU
-76,3462,PHX
-77,3536,SLC
-78,1354,NCE
-79,3520,DCA
-80,3393,CKG
-81,535,EDI
-82,421,HEL
-83,342,HAM
-84,1074,CMN
-85,2179,AUH
-86,3374,SZX
-87,3379,XIY
-88,492,LTN
-89,3361,SYD
-90,1353,MRS
-91,304,CRL
-92,1056,TFS
-93,813,JNB
-94,1054,LPA
-95,1128,CAI
-96,2997,BOM
-97,469,BHX
-98,350,STR
-99,1525,BGY
-100,1590,TLV
+planet_id,openflights_airport_id,airport_code,name,city,country,latitude,longitude
+1,340,FRA,"Frankfurt am Main International Airport","Frankfurt","Germany",50.0333,8.5706
+2,1382,CDG,"Charles de Gaulle International Airport","Paris","France",49.0128,2.55
+3,580,AMS,"Amsterdam Airport Schiphol","Amsterdam","Netherlands",52.3086,4.7639
+4,1701,IST,"Atatürk International Airport","Istanbul","Turkey",40.9769,28.8146
+5,3682,ATL,"Hartsfield Jackson Atlanta International Airport","Atlanta","United States",33.6367,-84.4281
+6,3364,PEK,"Beijing Capital International Airport","Beijing","China",40.0801,116.585
+7,3830,ORD,"Chicago O'Hare International Airport","Chicago","United States",41.9786,-87.9048
+8,346,MUC,"Munich International Airport","Munich","Germany",48.3538,11.7861
+9,4029,DME,"Domodedovo International Airport","Moscow","Russia",55.4088,37.9063
+10,3670,DFW,"Dallas Fort Worth International Airport","Dallas-Fort Worth","United States",32.8968,-97.038
+11,2188,DXB,"Dubai International Airport","Dubai","United Arab Emirates",25.2528,55.3644
+12,507,LHR,"London Heathrow Airport","London","United Kingdom",51.4706,-0.4619
+13,3550,IAH,"George Bush Intercontinental Houston Airport","Houston","United States",29.9844,-95.3414
+14,3751,DEN,"Denver International Airport","Denver","United States",39.8617,-104.673
+15,502,LGW,"London Gatwick Airport","London","United Kingdom",51.1481,-0.1903
+16,1218,BCN,"Barcelona International Airport","Barcelona","Spain",41.2971,2.0785
+17,3797,JFK,"John F Kennedy International Airport","New York","United States",40.6398,-73.7789
+18,1555,FCO,"Leonardo da Vinci–Fiumicino Airport","Rome","Italy",41.8003,12.2389
+19,1229,MAD,"Adolfo Suárez Madrid–Barajas Airport","Madrid","Spain",40.4719,-3.5626
+20,548,STN,"London Stansted Airport","London","United Kingdom",51.885,0.235
+21,3406,PVG,"Shanghai Pudong International Airport","Shanghai","China",31.1434,121.805
+22,3494,EWR,"Newark Liberty International Airport","Newark","United States",40.6925,-74.1687
+23,3370,CAN,"Guangzhou Baiyun International Airport","Guangzhou","China",23.3924,113.299
+24,3484,LAX,"Los Angeles International Airport","Los Angeles","United States",33.9425,-118.408
+25,345,DUS,"Düsseldorf International Airport","Duesseldorf","Germany",51.2895,6.7668
+26,193,YYZ,"Lester B. Pearson International Airport","Toronto","Canada",43.6772,-79.6306
+27,302,BRU,"Brussels Airport","Brussels","Belgium",50.9014,4.4844
+28,478,MAN,"Manchester Airport","Manchester","United Kingdom",53.3537,-2.275
+29,599,DUB,"Dublin Airport","Dublin","Ireland",53.4213,-6.2701
+30,2985,SVO,"Sheremetyevo International Airport","Moscow","Russia",55.9726,37.4146
+31,3876,CLT,"Charlotte Douglas International Airport","Charlotte","United States",35.214,-80.9431
+32,1613,VIE,"Vienna International Airport","Vienna","Austria",48.1103,16.5697
+33,1678,ZRH,"Zürich Airport","Zurich","Switzerland",47.4647,8.5492
+34,3576,MIA,"Miami International Airport","Miami","United States",25.7932,-80.2906
+35,3645,DTW,"Detroit Metropolitan Wayne County Airport","Detroit","United States",42.2124,-83.3534
+36,3877,LAS,"McCarran International Airport","Las Vegas","United States",36.0801,-115.152
+37,3077,HKG,"Chek Lap Kok International Airport","Hong Kong","Hong Kong",22.3089,113.915
+38,3930,ICN,"Incheon International Airport","Seoul","South Korea",37.4691,126.451
+39,3858,MSP,"Minneapolis-St Paul International/Wold-Chamberlain Airport","Minneapolis","United States",44.882,-93.2218
+40,3998,PMI,"Palma De Mallorca Airport","Palma de Mallorca","Spain",39.5517,2.7388
+41,3316,SIN,"Singapore Changi Airport","Singapore","Singapore",1.3502,103.994
+42,3714,IAD,"Washington Dulles International Airport","Washington","United States",38.9445,-77.4558
+43,737,ARN,"Stockholm-Arlanda Airport","Stockholm","Sweden",59.6519,17.9186
+44,3752,PHL,"Philadelphia International Airport","Philadelphia","United States",39.8719,-75.2411
+45,609,CPH,"Copenhagen Kastrup Airport","Copenhagen","Denmark",55.6179,12.656
+46,3885,BKK,"Suvarnabhumi Airport","Bangkok","Thailand",13.6811,100.747
+47,1386,ORY,"Paris-Orly Airport","Paris","France",48.7233,2.3794
+48,11051,DOH,"Hamad Intl","Doha","Qatar",25.2731,51.6081
+49,1230,AGP,"Málaga Airport","Malaga","Spain",36.6749,-4.4991
+50,2948,LED,"Pulkovo Airport","St. Petersburg","Russia",59.8003,30.2625
+51,3304,KUL,"Kuala Lumpur International Airport","Kuala Lumpur","Malaysia",2.7456,101.71
+52,351,TXL,"Berlin-Tegel International Airport","Berlin","Germany",52.5597,13.2877
+53,1524,MXP,"Malpensa International Airport","Milano","Italy",45.6306,8.7281
+54,3395,CTU,"Chengdu Shuangliu International Airport","Chengdu","China",30.5785,103.947
+55,644,OSL,"Oslo Gardermoen Airport","Oslo","Norway",60.1939,11.1004
+56,3469,SFO,"San Francisco International Airport","San Francisco","United States",37.619,-122.375
+57,2279,NRT,"Narita International Airport","Tokyo","Japan",35.7647,140.386
+58,3941,ATH,"Eleftherios Venizelos International Airport","Athens","Greece",37.9364,23.9445
+59,2276,TPE,"Taiwan Taoyuan International Airport","Taipei","Taiwan",25.0777,121.233
+60,3448,BOS,"General Edward Lawrence Logan International Airport","Boston","United States",42.3643,-71.0052
+61,1638,LIS,"Lisbon Portela Airport","Lisbon","Portugal",38.7813,-9.1359
+62,3878,MCO,"Orlando International Airport","Orlando","United States",28.4294,-81.309
+63,2072,JED,"King Abdulaziz International Airport","Jeddah","Saudi Arabia",21.6796,39.1565
+64,1665,GVA,"Geneva Cointrin International Airport","Geneva","Switzerland",46.2381,6.109
+65,4317,SAW,"Sabiha Gökçen International Airport","Istanbul","Turkey",40.8986,29.3092
+66,3533,FLL,"Fort Lauderdale Hollywood International Airport","Fort Lauderdale","United States",26.0726,-80.1527
+67,1212,ALC,"Alicante International Airport","Alicante","Spain",38.2822,-0.5582
+68,3093,DEL,"Indira Gandhi International Airport","Delhi","India",28.5665,77.1031
+69,3382,KMG,"Kunming Changshui International Airport","Kunming","China",25.1019,102.9292
+70,1587,PRG,"Václav Havel Airport Prague","Prague","Czech Republic",50.1008,14.26
+71,1824,MEX,"Licenciado Benito Juarez International Airport","Mexico City","Mexico",19.4363,-99.0721
+72,146,YUL,"Montreal / Pierre Elliott Trudeau International Airport","Montreal","Canada",45.4706,-73.7408
+73,344,CGN,"Cologne Bonn Airport","Cologne","Germany",50.8659,7.1427
+74,3577,SEA,"Seattle Tacoma International Airport","Seattle","United States",47.449,-122.309
+75,2564,GRU,"Guarulhos - Governador André Franco Montoro International Airport","Sao Paulo","Brazil",-23.4356,-46.4731
+76,3462,PHX,"Phoenix Sky Harbor International Airport","Phoenix","United States",33.4343,-112.012
+77,3536,SLC,"Salt Lake City International Airport","Salt Lake City","United States",40.7884,-111.978
+78,1354,NCE,"Nice-Côte d'Azur Airport","Nice","France",43.6584,7.2159
+79,3520,DCA,"Ronald Reagan Washington National Airport","Washington","United States",38.8521,-77.0377
+80,3393,CKG,"Chongqing Jiangbei International Airport","Chongqing","China",29.7192,106.642
+81,535,EDI,"Edinburgh Airport","Edinburgh","United Kingdom",55.95,-3.3725
+82,421,HEL,"Helsinki Vantaa Airport","Helsinki","Finland",60.3172,24.9633
+83,342,HAM,"Hamburg Airport","Hamburg","Germany",53.6304,9.9882
+84,1074,CMN,"Mohammed V International Airport","Casablanca","Morocco",33.3675,-7.59
+85,2179,AUH,"Abu Dhabi International Airport","Abu Dhabi","United Arab Emirates",24.433,54.6511
+86,3374,SZX,"Shenzhen Bao'an International Airport","Shenzhen","China",22.6393,113.811
+87,3379,XIY,"Xi'an Xianyang International Airport","Xi'an","China",34.4471,108.752
+88,492,LTN,"London Luton Airport","London","United Kingdom",51.8747,-0.3683
+89,3361,SYD,"Sydney Kingsford Smith International Airport","Sydney","Australia",-33.9461,151.177
+90,1353,MRS,"Marseille Provence Airport","Marseille","France",43.4393,5.2214
+91,304,CRL,"Brussels South Charleroi Airport","Charleroi","Belgium",50.4592,4.4538
+92,1056,TFS,"Tenerife South Airport","Tenerife","Spain",28.0445,-16.5725
+93,813,JNB,"OR Tambo International Airport","Johannesburg","South Africa",-26.1392,28.246
+94,1054,LPA,"Gran Canaria Airport","Gran Canaria","Spain",27.9319,-15.3866
+95,1128,CAI,"Cairo International Airport","Cairo","Egypt",30.1219,31.4056
+96,2997,BOM,"Chhatrapati Shivaji International Airport","Mumbai","India",19.0887,72.8679
+97,469,BHX,"Birmingham International Airport","Birmingham","United Kingdom",52.4539,-1.748
+98,350,STR,"Stuttgart Airport","Stuttgart","Germany",48.6899,9.222
+99,1525,BGY,"Il Caravaggio International Airport","Bergamo","Italy",45.6739,9.7042
+100,1590,TLV,"Ben Gurion International Airport","Tel-aviv","Israel",32.0114,34.8867

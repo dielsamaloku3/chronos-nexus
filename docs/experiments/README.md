@@ -95,7 +95,7 @@ against it above.
   the stock-aware selective planner.
 - [launcher-validation.md](launcher-validation.md) with `launcher-validation.csv`:
   the terminal launcher and the full Kaggle network.
-- `kaggle-openflights.csv`: one run on the 100-airport OpenFlights scenario
+- `kaggle-openflights.csv`: one historical run on the 100-airport OpenFlights scenario, before real distances were added
   (see [its dataset README](../../datasets/kaggle-openflights/README.md)).
 
 ## Dynamic-event mechanism checks

@@ -11,6 +11,7 @@ Ky README është raporti teknik. Formati i saktë i të dhënave është te [Fo
 | Çka zgjidh? | Planifikon anije, rrugë dhe dërgesa resursesh për një qytetërim galaktik dhe e riparon planin kur ndodhin ngjarje (rrugë të bllokuara, anije të prishura, mungesa, koloni të reja). |
 | Si e mat suksesin? | Me funksionin e qytetërimit `Q = 30S + 25R + 10E + 10C + 10X + 15J − penalitete` (mbijetesa, resurset, energjia, kolonitë, zgjerimi, teknologjia), plus koha dhe memoria te `civilization_score` dhe `Score = αQ − βT − γM − δR` për gara. Peshat janë të arsyetuara me analizë ndjeshmërie. |
 | Cilat algoritme? | Dijkstra, A* me pika referimi, kërkim Pareto, greedy i peshuar me Dijkstra të kundërt, rrjedhë me kosto minimale, DP (knapsack) dhe përafrim për infrastrukturën, Branch and Bound ekzakt, hill climbing, kalitje e simuluar, algoritëm gjenetik. |
+| Me çfarë të dhënash? | Galaktika sintetike Small → Extreme dhe rrjeti real i fluturimeve OpenFlights nga Kaggle: 3,330 aeroporte, 37,273 lidhje, distanca reale nga koordinatat, me 21,748 ndërprerje. |
 | Si zgjedh? | `--planner auto`: B&B ekzakt deri në 8 misione, hibrid (kërkim lokal mbi renditjet e greedy) deri në 2,000 misione, greedy përtej kësaj ose kur koha s'mjafton. |
 | Sa i mirë është? | B&B jep optimumin e provuar (i verifikuar me enumerim të plotë deri n=8). Hibridi është gjithmonë ≥ greedy: +1.45 Q në Small, +0.20 në Medium. Kërkimi lokal gjen optimumin në 29–32 nga 35 instanca të vogla. |
 | Sa shpejt? | Extreme (100,000 lokacione, 1,500,000 rrugë, 20,000 anije, 100,000 misione): 12.6 s dhe 882 MiB (basic), 25.7 s dhe 1,578 MiB (përmbajtje e plotë), me 96,151 misione të kryera. Riparimi inkremental është 4–7.5 herë më i shpejtë se riplanifikimi i plotë, pa humbje cilësie. |
@@ -53,7 +54,7 @@ Nëse Windows thotë *"running scripts is disabled on this system"*, përdorni `
 
 Skenarët sintetikë (Small deri Extreme) përdorin si parazgjedhje përmbajtjen e plotë: shtatë resurse, anije të shpejta/të rënda/mjekësore, vrima krimbi (wormholes), objekte ndërtimi dhe çdo lloj ngjarjeje nga specifikimi. Lëshuesi ekzekuton edhe parashikimin e mungesave për 5 ditë dhe buxhetin e ndërtimit 2,000. `-Content basic` prodhon të dhënat e mëhershme vetëm me ushqim dhe një klasë anijesh. Shih [datasetet me përmbajtje të plotë](#datasetet-me-përmbajtje-të-plotë).
 
-Extreme përdor 1,500,000 rrugë, 20,000 anije dhe 100,000 misione (specifikimi kërkon 1,000,000+ rrugë dhe 50,000+ misione). Të dhënat janë sintetike. KaggleFull përdor lidhshmëri historike të vëzhguar me pesha të simuluara, 1,000 anije dhe 5,000 misione; shih [prejardhjen e rrjetit të plotë](datasets/kaggle-openflights-full/README.md). Nuk duhet shkarkuar asgjë: konvertimi i Kaggle është i përfshirë dhe të dhënat sintetike gjenerohen lokalisht me farën 42. Të dhënat e gjeneruara dhe raporti/plani i çdo ekzekutimi ruhen nën `work/`; lëshuesi shtyp shtigjet absolute. Daljet e build-it dhe `work/` përjashtohen nga Git.
+Extreme përdor 1,500,000 rrugë, 20,000 anije dhe 100,000 misione (specifikimi kërkon 1,000,000+ rrugë dhe 50,000+ misione). Të dhënat janë sintetike. KaggleFull përdor rrjetin real të fluturimeve OpenFlights (Kaggle) me distanca reale ndërmjet aeroporteve, 1,000 anije dhe 5,000 misione; shih [prejardhjen e rrjetit të plotë](datasets/kaggle-openflights-full/README.md). Nuk duhet shkarkuar asgjë: konvertimi i Kaggle është i përfshirë dhe të dhënat sintetike gjenerohen lokalisht me farën 42. Të dhënat e gjeneruara dhe raporti/plani i çdo ekzekutimi ruhen nën `work/`; lëshuesi shtyp shtigjet absolute. Daljet e build-it dhe `work/` përjashtohen nga Git.
 
 Planifikuesi `auto` zgjedh metodën sipas madhësisë, buxhetit të kohës dhe kostos së matur të një vlerësimi (shih [meta-optimizimin](#kërkimi-hibrid-dhe-meta-optimizimi)). `-Budget quick` e kufizon kërkimin në 2 milionë nxjerrje nga radha dhe 10,000 kandidatë; buxheti i zgjeruar (parazgjedhje) lejon 16 milionë dhe 800,000. Të dy kanë kufi kooperativ planifikimi 20 sekonda, jo afat për të gjithë procesin. Për kufi të fortë kohe/memorie të procesit përdorni `tools/Run-Budgeted.ps1`.
 
@@ -668,6 +669,35 @@ Tri përsëritjet japin rezultate identike; ndryshon vetëm koha. Në të gjitha
 
 Para nënbuxhetit për kërkimin Pareto, Extreme ndalonte te buxheti i nyjeve me vetëm **70,324** (basic) dhe **70,197** (full) misione të përfunduara, sepse 15–16 kërkime Pareto (dy Dijkstra të kundërta mbi 100,000 lokacione secila) harxhonin rreth gjysmën e 16M nxjerrjeve pa riparuar asnjë mision. Me nënbuxhetin, kërkimet Pareto (29–31) ndalohen te pjesa e tyre dhe planifikimi i Extreme përfundon brenda kufirit 20 s: **96,151** (basic) dhe **95,071** (full) misione të përfunduara, me Q 67.37 dhe 62.19. Në një matje të mëparshme në të njëjtin laptop i njëjti kod ndalonte te kufiri 20 s me 90,739 dhe 85,367; afër kufirit kohor rezultati varet nga shpejtësia e makinës, prandaj kohët e Extreme ndryshojnë nga ekzekutimi në ekzekutim. Më parë, në Extreme full 47.1 s nga 72.6 shkonin në ekzekutim (riparimi pas ngjarjeve 14.7 s, reagimet ndaj resurseve 20.6 s) dhe planifikimi merrte 17–20 s. Optimizimet e 6 dhjetorit (tabela më poshtë) i ulën në **10–12 s** ekzekutim dhe **8.5 s** planifikim: Extreme full përfundon tani në 25.7 s në vend të 72.6 s, Extreme basic në 12.6 s në vend të 21.8 s, me të njëjtat misione dhe të njëjtin Q. Planifikimi i Extreme tani mbetet më shumë se 10 s nën kufirin 20 s, kështu që rezultati nuk varet më nga shpejtësia e makinës si më parë. Tabelat e kostove shtojnë rreth 12 MB për çdo vektor peshash (1.5 milionë rrugë), prandaj memoria maksimale e Extreme u rrit me 23–80 MiB.
 
+### Të dhënat reale: Kaggle OpenFlights
+
+Përveç galaktikave sintetike, programi testohet në rrjetin real të fluturimeve të botës, nga dy datasete OpenFlights në Kaggle (licenca ODbL):
+
+1. [Flight Route Database](https://www.kaggle.com/datasets/open-flights/flight-route-database): 67,663 fluturime, pra kush fluturon ku dhe me cilën kompani.
+2. [Airports, Train Stations, and Ferry Terminals](https://www.kaggle.com/datasets/open-flights/airports-train-stations-and-ferry-terminals): koordinatat e çdo aeroporti.
+
+`tools/Import-KaggleRoutes.ps1 -AirportsCsv` i bashkon: çdo aeroport bëhet planet, çdo lidhje e drejtuar bëhet rrugë.
+
+| Vlera | Prejardhja |
+|---|---|
+| Aeroportet, lidhjet, emrat, koordinatat (`location-details.csv`) | **E vëzhguar** |
+| Distanca e rrugës | **E vëzhguar**: distanca e rrethit të madh (formula haversine) ndërmjet koordinatave reale, p.sh. Frankfurt–Paris 449 km |
+| Kapaciteti i rrugës | **E vëzhguar**: 100 njësi për çdo kompani ajrore që fluturon atë lidhje |
+| Koha, karburanti, rreziku, besueshmëria | **E derivuar nga distanca**: 0.5 h + km/800; km/100; fluturimet e gjata janë pak më të rrezikshme |
+| Popullsia dhe konsumi i ushqimit | **E derivuar nga lidhshmëria**: aeroportet me më shumë lidhje shërbejnë qytete më të mëdha |
+| Stoku fillestar, anijet, misionet, ndërprerjet | **Të simuluara**, deterministe: stok 2–8 ditë, mbyllje e 1% të aeroporteve më të ngarkuara nga ora 24 në 48 (mot i keq), rënie e prodhimit, anije të prishura |
+
+Kështu algoritmet e rrugëve kanë kuptim të vërtetë: lidhja më e gjatë (16,082 km) kushton 36 herë më shumë karburant se Frankfurt–Paris, dhe Dijkstra/A* zgjedhin ndalesa reale. Rezultatet me cilësimet e lëshuesit (`./Run-Chronos.ps1 -Scenario Kaggle` / `KaggleFull`), 240 orë:
+
+| Dataseti | Metoda | Q | Të kryera | Të dështuara | Pa caktim | Ngjarje | Plane të riparuara | Koha (s) | Memoria (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Kaggle (100 aeroporte, 3,940 rrugë) | Greedy | 62.66 | 209 | 32 | 50 | 368 | 2 | 0.04 | 8.4 |
+| | Auto (hibrid, 12 vlerësime) | **62.84** | **214** | 32 | 45 | 368 | 3 | 0.26 | 8.9 |
+| KaggleFull (3,330 aeroporte, 37,273 rrugë) | Greedy me të gjitha anijet | 53.65 | 216 | 0 | 5,881 | 21,748 | 0 | 13.1 | 40.5 |
+| | Auto (greedy i afërt, K=4) | **64.64** | **5,788** | 257 | 53 | 21,748 | 1,948 | 3.2 | 48.9 |
+
+Parashikimi gjen mungesa reale dhe shton 241 (Kaggle) dhe 1,098 (KaggleFull) misione furnizimi. Rreshti i fundit tregon pse u modifikua algoritmi: në rrjetin real 3,330-aeroportësh, greedy që provon të 1,000 anijet për çdo mision e harxhon buxhetin e kërkimit dhe planifikon vetëm 216 misione. Kërkimi i afërt me Dijkstra të kundërt (K=4 anije kandidate) i planifikon pothuajse të gjitha, 4 herë më shpejt. Mbyllja e hub-eve anulon 2,182 plane, nga të cilat 1,948 riparohen në mënyrë inkrementale.
+
 ### Optimizimet e performancës (5–6 dhjetor 2026)
 
 Të gjitha ndryshimet më poshtë i lënë rezultatet (misione të përfunduara/të dështuara, dorëzime, Q) **identike** në Small, Medium dhe Large, basic dhe full; ndryshon vetëm koha dhe numri i nyjeve të vizituara.
@@ -735,7 +765,7 @@ Në dymbëdhjetë çifte topologji/farë në Small, hibridi e përmirësoi Q-në
 
 ![Konvergjenca e inkumbentit hibrid](docs/experiments/final-convergence.png)
 
-[Skenari Kaggle OpenFlights](datasets/kaggle-openflights/README.md) ka 100 lokacione dhe 3,940 lidhje të drejtuara të vëzhguara; anijet, misionet, peshat operacionale dhe resurset janë sintetike. Importi heq brinjët e pavlefshme dhe të dyfishta, zgjedh deterministikisht një nëngraf të induktuar dhe ruan burimin, licencën, hartën e ID-ve dhe checksum-et. Rrjeti i plotë ([README](datasets/kaggle-openflights-full/README.md)) mban 3,330 aeroporte dhe 37,273 lidhje unike.
+[Skenari Kaggle OpenFlights](datasets/kaggle-openflights/README.md) ka 100 lokacione dhe 3,940 lidhje të drejtuara të vëzhguara. (Këto ekzekutime historike përdornin ende pesha të njëjta për çdo rrugë; versioni aktual me distanca reale është te [Të dhënat reale](#të-dhënat-reale-kaggle-openflights).) Importi heq brinjët e pavlefshme dhe të dyfishta, zgjedh deterministikisht një nëngraf të induktuar dhe ruan burimin, licencën, hartën e ID-ve dhe checksum-et. Rrjeti i plotë ([README](datasets/kaggle-openflights-full/README.md)) mban 3,330 aeroporte dhe 37,273 lidhje unike.
 
 ### Datasetet me përmbajtje të plotë
 

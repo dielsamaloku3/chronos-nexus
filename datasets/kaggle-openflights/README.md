@@ -1,12 +1,18 @@
-# Kaggle / OpenFlights scenario
+# Kaggle / OpenFlights scenario (100 airports)
 
-Source: https://www.kaggle.com/datasets/open-flights/flight-route-database
-Original database and schema: https://openflights.org/data.php
-Retrieved 19 November 2026. This is a historical route network, not current flight schedules.
+Sources, both published by OpenFlights on Kaggle and retrieved 7 December 2026:
+
+- Routes: https://www.kaggle.com/datasets/open-flights/flight-route-database
+  (`routes.csv`, SHA-256 `6D6B30CB…4BEDB`, identical to the 19 November 2026 snapshot)
+- Airports: https://www.kaggle.com/datasets/open-flights/airports-train-stations-and-ferry-terminals
+  (`airports-extended.csv`, coordinates of every airport)
+- Original database and schema: https://openflights.org/data.php
+
+This is a historical route network, not current flight schedules.
 
 ## Attribution and database license
 
-Contains information from OpenFlights, obtained through its Kaggle dataset.
+Contains information from OpenFlights, obtained through its Kaggle datasets.
 This derived database is made available under the Open Database License (ODbL) 1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
 Individual contents are subject to the Database Contents License (DbCL) 1.0:
@@ -15,24 +21,28 @@ This notice applies to this dataset; it does not relicense the project source co
 
 ## Transformation
 
-The original CSV has 67,663 rows. Missing/nonpositive endpoint IDs and self-loops
-remove 424 rows; collapsing repeated directed airport pairs removes 29,966 rows.
-There are 37,273 unique directed pairs before selection. Airline-specific parallel
-connections become one edge; direction is preserved. Select 100 airports by total
-unique incoming/outgoing degree, breaking ties by numeric ID. Keep their induced
-subgraph: 3,940 routes. No connectivity guarantee is imposed. airport-mapping.csv
-preserves original IDs/codes; provenance.json records the source SHA-256 checksum.
+The routes CSV has 67,663 rows. Missing/nonpositive endpoint IDs and self-loops
+remove 424 rows; collapsing repeated directed airport pairs removes 29,966 rows,
+leaving 37,273 unique directed pairs (every endpoint has coordinates). The number
+of distinct airlines on each pair is kept. The 100 airports with the highest total
+unique degree (ties by numeric ID) and their induced subgraph, 3,940 routes, are
+selected. No connectivity guarantee is imposed. `airport-mapping.csv` keeps the
+original IDs, codes, names, cities, countries and coordinates; `provenance.json`
+records both source SHA-256 checksums.
 
-Only airport identity and connectivity come from Kaggle. Every edge has fictional
-simulation distance 10, travel time 2 hours, fuel 5, risk 0.01, capacity 500 and
-reliability 0.99. These are not measured flight characteristics. Planets have
-population 1,000, food 1,000/storage 2,000, production 20/day, consumption 30/day.
-The first 50 edges in numeric endpoint order define 20-unit food missions, deadline
-120 hours. Ten ships start at the first ten mission origins, capacity 100, fuel
-1,000, speed 1 and operating cost 2/hour. The selection biases toward hubs and
-missions are deliberately simple; this is an integration fixture, not a random
-sample or evidence of general algorithm quality. It does not replace the required
-Small/Medium/Large/Extreme benchmark dimensions.
+| Value | Origin |
+|---|---|
+| Airports, directed connections, names, coordinates (`location-details.csv`: x = longitude, y = latitude) | Observed |
+| Route distance (km) | Observed: great-circle (haversine, R = 6371 km) distance between the real airports |
+| Route capacity | Observed: 100 cargo units per airline flying the pair |
+| Travel time, fuel, risk, reliability | Derived from distance: 0.5 h + km/800; km/100; risk 0.005 + km/200,000 (at most 0.2); reliability 0.999 − km/1,000,000 (at least 0.9) |
+| Population, food production and consumption, importance | Derived from connectivity d: population 1,000·d, consumption 3·d/day, production d/day, importance 1 + log10(d) |
+| Initial food stock | Simulated: 2–8 days of consumption, varied by airport ID; storage at least 30·d |
+| Missions, ships | Simulated: the first 50 routes in endpoint order define 20-unit food missions (deadline 120 h); 10 ships at the first ten mission origins, capacity 100, fuel 1,000, speed 1, cost 2/h |
+| Disruptions | Simulated, deterministic: the busiest airport (1%) loses every route from hour 24 to 48 (`route-events.csv`), the longest 1% of routes get risk 0.2 from hour 72, every 20th airport loses 60% of its food production at hour 36 (`events.csv`) |
+
+With a 5-day forecast the program finds 38 predicted shortages and plans 241
+supply missions in addition to the 50 given ones.
 
 ## Reproduce from the repository root
 
@@ -41,19 +51,19 @@ Requires Node.js 18+ for downloading, PowerShell for conversion, and the built C
 ```powershell
 node ./tools/Download-KaggleRoutes.mjs ./work/kaggle
 Expand-Archive ./work/kaggle/routes.zip ./work/kaggle/raw -Force
-./tools/Import-KaggleRoutes.ps1 -RoutesCsv ./work/kaggle/raw/routes.csv -OutputDirectory ./work/kaggle/converted
-./build/chronos_nexus.exe --dataset ./work/kaggle/converted --until-hours 240 --summary --report ./work/kaggle/report.csv
+Expand-Archive ./work/kaggle/airports.zip ./work/kaggle/raw -Force
+./tools/Import-KaggleRoutes.ps1 -RoutesCsv ./work/kaggle/raw/routes.csv -AirportsCsv ./work/kaggle/raw/airports-extended.csv -OutputDirectory ./work/kaggle/converted -Events
 ```
 
-The API may change or require authentication in future. Current downloads can
-change; compare provenance.json's input SHA-256 with the committed snapshot before
-claiming exact reproduction. The converted CSV snapshot is included here so it
-can be run without network access:
+Without `-AirportsCsv` the importer produces the older fixture, in which every route
+has the same fictional values. The API may change or require authentication in
+future; compare `provenance.json`'s checksums before claiming exact reproduction.
+The converted snapshot is included, so no network access is needed to run it:
 
 ```powershell
-./build/chronos_nexus.exe --dataset ./datasets/kaggle-openflights --until-hours 240 --summary
+./Run-Chronos.ps1 -Scenario Kaggle
 ```
 
-Verified run: 50 completed, 0 failed, 1,000 delivered, 450 fuel consumed, 900 modeled
-distance units, 180 flight hours, 360 operating cost. Raw timing is retained in
-`docs/experiments/kaggle-openflights.csv`; one run is not a performance comparison.
+Verified run (launcher settings, `auto` chooses the hybrid): Q 62.84, 214 missions
+completed, 32 failed, 368 events handled, 0.26 s, 8.9 MiB. The older run with uniform
+route values is retained in `docs/experiments/kaggle-openflights.csv` as history.

@@ -74,6 +74,8 @@ if($Scenario -eq 'Civilization'){$arguments+=@('--forecast-days','2','--construc
 elseif($Content -eq 'full' -and $Scenario -in @('Small','Medium','Large','Extreme')){
     $arguments+=@('--forecast-days','5','--construction-budget','2000')
 }
+# Kaggle: real airport network with forecast shortages and disruptions.
+elseif($Scenario -in @('Kaggle','KaggleFull')){$arguments+=@('--forecast-days','5')}
 if($Planner -eq 'selective'){$arguments+=@('--candidate-ships','8')}
 Write-Host "Po ekzekutohet $Scenario me $Planner. Prit rezultatet..."
 $watch=[Diagnostics.Stopwatch]::StartNew()

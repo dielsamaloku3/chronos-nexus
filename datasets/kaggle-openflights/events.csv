@@ -1,0 +1,6 @@
+time_hours,type,planet,resource,value
+36,scale_production,20,Food,0.4
+36,scale_production,40,Food,0.4
+36,scale_production,60,Food,0.4
+36,scale_production,80,Food,0.4
+36,scale_production,100,Food,0.4
